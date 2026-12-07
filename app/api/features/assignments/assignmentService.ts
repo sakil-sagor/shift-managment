@@ -418,6 +418,18 @@ async function lockShift(tx: Tx, id: string): Promise<LockedShift> {
   };
 }
 
+const CROSS_DATE_ASSIGNMENT_MESSAGE =
+  "This shift crosses midnight and cannot be requested or assigned.";
+
+function assertSameMadridDate(startsAt: Date, endsAt: Date) {
+  const start = formatMadrid(startsAt);
+  const end = formatMadrid(endsAt);
+
+  if (start.date !== end.date) {
+    throw new HTTPException(409, { message: CROSS_DATE_ASSIGNMENT_MESSAGE });
+  }
+}
+
 function assertWritable(week: LockedWeek, shift: LockedShift) {
   if (week.status === ScheduleWeekStatus.closed) {
     throw new HTTPException(409, { message: "Closed schedules are read-only" });
@@ -796,6 +808,7 @@ async function approveResolved(
     audience: "member" | "admin";
   },
 ): Promise<{ row: AssignmentRecord; promoted: boolean }> {
+  assertSameMadridDate(input.shift.startsAt, input.shift.endsAt);
   assertAssigneeActive(input.assignee);
   const approved = await findApproved(tx, input.shift.id);
   const open = await findOpen(tx, input.shift.id, input.assignee.assigneeKey);
@@ -962,6 +975,7 @@ export const assignmentService = {
           throw new HTTPException(409, { message: "This request is no longer pending." });
         }
 
+        assertSameMadridDate(loaded.shift.startsAt, loaded.shift.endsAt);
         const assignee = await resolveAssignee(tx, {
           memberProfileId: existing.memberProfileId ?? undefined,
           proxyWorkerId: existing.proxyWorkerId ?? undefined,
@@ -1120,6 +1134,7 @@ export const assignmentService = {
           });
         }
 
+        assertSameMadridDate(loaded.shift.startsAt, loaded.shift.endsAt);
         await assertNoWorkReport(tx, existing.id, "reassign");
         const assignee = await resolveAssignee(tx, input);
         assertAssigneeActive(assignee);
@@ -1362,6 +1377,7 @@ export const assignmentService = {
     try {
       const row = await prisma.$transaction(async (tx) => {
         const loaded = await loadWritableShift(tx, shiftId);
+        assertSameMadridDate(loaded.shift.startsAt, loaded.shift.endsAt);
         const fresh = await tx.member_profiles.findUnique({
           where: { id: member.profileId },
           select: { status: true },

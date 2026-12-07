@@ -44,6 +44,9 @@ export function MemberHeader({ name }: { name: string }) {
             <Link href="/member/assignments">My assignments</Link>
           </Button>
           <Button variant="ghost" asChild>
+            <Link href="/member/reports">Reports</Link>
+          </Button>
+          <Button variant="ghost" asChild>
             <Link href="/profile">Profile</Link>
           </Button>
           <Button

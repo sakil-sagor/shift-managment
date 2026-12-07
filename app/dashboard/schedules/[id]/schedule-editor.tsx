@@ -463,7 +463,7 @@ const ScheduleEditor = ({ id }: { id: string }) => {
                 />
               </div>
               <p className="text-sm text-muted-foreground">
-                Times use Europe/Madrid. If the end time is earlier than the start time, the shift ends the next day and must still finish before Monday 00:00.
+                Times use Europe/Madrid. The shift must start and end on the same date. 00:00 belongs to the next day, so it is not a valid end time. 23:00–23:59 stays on the shown date.
               </p>
               {shiftDialog?.mode === "edit" ? (
                 <FormField

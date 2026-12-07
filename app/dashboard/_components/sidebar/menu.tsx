@@ -1,6 +1,7 @@
 import {
   Bike,
   CalendarDays,
+  ClipboardList,
   HardHat,
   Home,
   IdCard,
@@ -45,6 +46,11 @@ const SidebarMenu = () => {
       title: "Proxy workers",
       icon: <HardHat className="icon" />,
       url: "/dashboard/proxy-workers",
+    },
+    {
+      title: "Work reports",
+      icon: <ClipboardList className="icon" />,
+      url: "/dashboard/work-reports",
     },
   ];
 

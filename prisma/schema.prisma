@@ -330,8 +330,8 @@ model work_reports {
   id                   String                  @id @default(ulid())
   shiftAssignmentId    String                  @unique
   shiftAssignment      shift_assignments       @relation(fields: [shiftAssignmentId], references: [id], onDelete: Restrict)
-  financialRuleId      String
-  financialRule        financial_rules         @relation(fields: [financialRuleId], references: [id], onDelete: Restrict)
+  financialRuleId      String?
+  financialRule        financial_rules?        @relation(fields: [financialRuleId], references: [id], onDelete: Restrict)
   financialPeriodId    String?
   financialPeriod      financial_periods?      @relation(fields: [financialPeriodId], references: [id], onDelete: Restrict)
   actualStartsAt       DateTime                @db.Timestamptz(3)
@@ -348,6 +348,7 @@ model work_reports {
   remainingCents       Int?
   status               WorkReportStatus        @default(submitted)
   notes                String?
+  reviewNote           String?
   submittedAt          DateTime                @default(now()) @db.Timestamptz(3)
   reviewedAt           DateTime?               @db.Timestamptz(3)
   reviewedByUserId     String?
@@ -384,8 +385,9 @@ model work_report_revisions {
   remainingCents       Int?
   status               WorkReportStatus
   notes                String?
-  financialRuleId      String
-  financialRule        financial_rules  @relation(fields: [financialRuleId], references: [id], onDelete: Restrict)
+  reviewNote           String?
+  financialRuleId      String?
+  financialRule        financial_rules? @relation(fields: [financialRuleId], references: [id], onDelete: Restrict)
   editedByUserId       String?
   editedBy             users?           @relation("WorkReportRevisionEditor", fields: [editedByUserId], references: [id], onDelete: SetNull)
   createdAt            DateTime         @default(now()) @db.Timestamptz(3)

@@ -14,6 +14,7 @@ import memberModule from "../features/members/memberModule";
 import memberShiftModule from "../features/member-shifts/memberShiftModule";
 import proxyWorkerModule from "../features/proxy-workers/proxyWorkerModule";
 import scheduleModule from "../features/schedules/scheduleModule";
+import workReportModule from "../features/work-reports/workReportModule";
 import signUploadModule from "../features/sign-upload/signUploadModule";
 import userModule from "../features/users/userModule";
 
@@ -40,6 +41,7 @@ app.route("/assignments", assignmentModule);
 app.route("/shifts", shiftAssignmentRoutes);
 app.route("/member-shifts", memberShiftModule);
 app.route("/proxy-workers", proxyWorkerModule);
+app.route("/work-reports", workReportModule);
 
 app.route("/sign-upload", signUploadModule);
 
