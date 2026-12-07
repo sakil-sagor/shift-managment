@@ -1,25 +1,29 @@
 # Project context
 
-Handover for future work on the Glovo Rider Management System. This is the approved direction as of 7 Dec 2026. Do not rebuild authentication. Do not start a later phase until it is explicitly approved. Do not run database migrations unless that phase asks for them.
+Handover for future work on the Glovo Rider Management System. This is the approved direction as of 7 Dec 2026, after Phase 5.
+
+For every future phase, start a new Cursor Chat, read PROJECT_CONTEXT.md first, inspect the actual source code, and update PROJECT_CONTEXT.md comprehensively before declaring the phase complete.
+
+Do not rebuild authentication. Do not start a later phase until it is explicitly approved. Do not run database migrations unless that phase asks for them and the change is approved.
 
 ## 1. Overview
 
 The repo is an existing Next.js starter being extended into a single-company rider operations app. Riders (members) book weekly shifts on company-owned Glovo courier accounts. Admins approve bookings, accept work reports, and settle pay. External proxy workers can be assigned shifts and paid, and they do not get login accounts.
 
-The product is not built yet. The starter still contains an older fitness product and a car-rental marketing site. Those stay until a later cleanup is approved.
+Phase 1 stabilized the starter. Phase 2 added the operational schema. Phase 3 added admin Glovo account management. Phase 4 added member profiles and the admin member screens. Phase 5 added admin weekly schedules and shifts. Members cannot list or book shifts yet. The starter still contains an older fitness product and a car-rental marketing site. Those stay until a later cleanup is approved.
 
 ## 2. Stack
 
 - Next.js 16.5 App Router, React 19, TypeScript strict, Tailwind CSS 4, shadcn/ui
 - Prisma 7 with `@prisma/adapter-pg` and PostgreSQL. The database URL is in `prisma.config.ts`, not in the Prisma schema
-- Better Auth 1.7 with the admin plugin, email/password, and Google (Google client id and secret are not set in `.env`)
+- Better Auth 1.7.29 with the admin plugin, email/password, and Google (Google client id and secret are not set in `.env`)
 - Hono 4 on `app/api/[[...route]]/route.ts`
 - TanStack Query and TanStack Table. The query client treats the first query key as a URL and uses `staleTime: Infinity`
 - Yup on API input, Zod on the profile password form. Both are already installed
 - IDs are ULIDs. Dates for shifts must be `timestamptz`. Operational timezone is `Europe/Madrid`
 - Package manager: pnpm
 
-Do not add dependencies without approval.
+Do not add dependencies without approval. Madrid conversion uses `Intl` in `lib/madrid-time.ts`. Do not add `date-fns-tz` or Luxon for this.
 
 ## 3. Architecture
 
@@ -32,7 +36,7 @@ Do not add dependencies without approval.
 
 Shared API helpers: `app/api/lib/authHandler.ts`, `validateInput.tsx`, `pagination.ts`, `errorHandler.ts`. List responses use `{ data, meta }`.
 
-Better Auth still owns `users`, `sessions`, `accounts`, and `verifications`. `accounts` means login providers. Glovo courier accounts are `glovo_accounts`. The Prisma schema also contains the operational models from Phase 2. The application database has not had that migration applied, so a database at `20251201035305_dev` still has only the four auth tables.
+Better Auth still owns `users`, `sessions`, `accounts`, and `verifications`. `accounts` means login providers. Glovo courier accounts are `glovo_accounts`. Rider data is `member_profiles`, one row per login user.
 
 The generated client the app imports is `@/prisma/generated/client` (`prisma/generated`, gitignored). A stale client also exists at `generated/prisma`. Do not import it.
 
@@ -40,16 +44,23 @@ The generated client the app imports is `@/prisma/generated/client` (`prisma/gen
 
 ## 4. Authentication and authorization
 
-- Keep Better Auth, its four tables, sign-in, sign-up, email verification, ban, and `admin.createUser`.
-- Do not add rider columns onto `users` or `accounts`. Rider data belongs on a future `member_profiles` row.
-- `users.role` stays a string because the admin plugin owns it. Application values are `admin` and `member`.
-- Admins stay on `/dashboard`. Members need a future route outside that layout, planned as `app/(member)/member`. A member dashboard inside `app/dashboard` will redirect them to `/profile`.
+- Keep Better Auth, its four tables, sign-in, sign-up, email verification, ban, and `admin.createUser`. `lib/auth.ts` was not changed in Phase 5.
+- Do not add rider columns onto `users` or `accounts`. Rider data belongs on `member_profiles`.
+- `users.role` stays a string because the admin plugin owns it. Application values are `admin` and `member`. The plugin is called as `admin()` with no custom `roles`, so its TypeScript union is `"user" | "admin"`. At runtime, `createUser` still stores any string role unless `roles` is configured. Do not set `roles` just to type `member`: that replaces the default admin permissions and can break the existing users page.
+- Public sign-up and the existing Users "Add User" action still create role `user` and do not create a member profile. Only `POST /api/members` assigns `member` and creates the profile.
+- Admins stay on `/dashboard`. Members are redirected to `/profile` by `app/dashboard/layout.tsx`. The future member home is `app/(member)/member`. Do not put a member dashboard inside `app/dashboard`.
 - `requiresAuth` and `requiresAdmin` live in `app/api/lib/authHandler.ts`.
 - Current user API: `GET` and `PUT /api/users/me` require a session. `GET /api/users`, `GET /api/users/suggestions`, and `GET /api/users/:id` require an admin.
+- Member API: admin routes use `requiresAdmin`. `GET /api/members/me` uses `requiresAuth` and loads only `session.user.id`.
+- Schedule and shift routes all use `requiresAdmin`. There is no member schedule or shift route.
 - Cloudinary sign, video delete, and profile image upload require a session.
 - Page middleware does not protect `/api/*`. New Hono modules must apply `requiresAuth` or `requiresAdmin` themselves.
 
-## 5. Phase 1 completed changes
+Deactivating a member changes `member_profiles.status` only. It does not ban the Better Auth user, so an inactive member can still sign in.
+
+## 5. Completed phases
+
+### Phase 1
 
 Phase 1 stabilized the starter. No migration was added. Fitness and car-rental code was not removed.
 
@@ -61,21 +72,63 @@ Phase 1 stabilized the starter. No migration was added. Fitness and car-rental c
 - Button `isLoading`, badge `success` / `icon`, the user-table query type, and the reward-card import were fixed so `tsc --noEmit` passed.
 - At the end of Phase 1, `tsc --noEmit` and `next build` both exited 0 with TypeScript build errors enabled.
 
-Current `next.config.ts` again sets `typescript.ignoreBuildErrors` and `eslint.ignoreDuringBuilds` to `true`. That is a later edit. Do not treat the production build as a typecheck until those flags are off.
+Current `next.config.ts` again sets `typescript.ignoreBuildErrors` and `eslint.ignoreDuringBuilds` to `true`. That is a later edit. Do not treat the production build as a typecheck until those flags are off. Next.js 16 also warns that the `eslint` key in `next.config.ts` is unrecognized.
+
+### Phase 2
+
+Phase 2 added the operational schema and migration file. It did not seed money or change authentication. See section 10.
+
+### Phase 3
+
+Phase 3 adds admin Glovo account management. Routes live under `/api/glovo-accounts` and the page is `/dashboard/glovo-accounts`. Passwords are encrypted with AES-256-GCM before storage. The key is `GLOVO_CREDENTIAL_KEY`, a base64 value that must decode to 32 bytes. It is blank in `.env.example` and must not be committed. List and detail responses omit `credentialCiphertext`. There is no member reveal endpoint. Account writes append `audit_logs` rows for create, metadata update, credential update, activate, and deactivate. Those rows do not contain passwords or ciphertext.
+
+Phase 3 did not run a migration. A later inspection found the Phase 2 migration already applied on the application database. See section 9.
+
+`GET /api/glovo-accounts` accepts an optional `status=active|inactive` query, added in Phase 5 so the shift form can load active accounts. Omitting it still returns every status.
+
+### Phase 4
+
+Phase 4 adds member profile management for admins and a self-only profile read. It does not add a member dashboard, scheduling, money, proxy workers, or credential reveal. No schema change and no new migration.
+
+`POST /api/members` calls `auth.api.createUser` with role `member`, then inserts `member_profiles`. Better Auth's own transaction cannot include that insert. If the profile insert fails, the service calls `auth.api.removeUser` with the admin request headers. Duplicate email returns 409. `member_profiles.userId` is unique.
+
+`PUT /api/members/:id` updates `users.name`, `phone`, and `notes`. It does not change role, email, password, or status. `PATCH /api/members/:id/status` sets `active` or `inactive`.
+
+The admin UI is `/dashboard/members` and `/dashboard/members/[id]`. `:id` is the member profile id. The sidebar includes Members.
+
+### Phase 5
+
+Phase 5 adds admin weekly schedules and shifts. No schema change and no new migration. Members cannot list shifts, book shifts, or open `/dashboard/schedules`.
+
+A week is one `schedule_weeks` row. `weekStart` is a PostgreSQL `DATE` and must be a Monday. The API accepts and returns `YYYY-MM-DD`. The row is created as `draft`. Publish moves it to `published` and sets `publishedAt`. Close moves a published week to `closed` and sets `closedAt`. There is no reopen and no edit path for a published or closed week.
+
+Shifts belong to one week and one Glovo account. Wall-clock date and `HH:mm` times are Europe/Madrid. They are stored as `timestamptz` on `startsAt` and `endsAt`. New shifts are `scheduled`. A draft update may set `cancelled`. Delete removes a draft shift row.
+
+Schedule and shift writes append `audit_logs` rows. `audit_logs` is append-only, so those rows cannot be deleted later. They store ids, status, and times. They do not store Glovo credentials.
 
 ## 6. Important paths
 
 - `lib/auth.ts`, `lib/auth-client.ts` — Better Auth server and client
 - `lib/prisma.ts` — Prisma 7 client
+- `lib/madrid-time.ts` — Europe/Madrid conversion, week bounds, and shift instants
 - `prisma/schema.prisma`, `prisma.config.ts`, `prisma/seed.ts` — schema, URL, admin seed (`admin@gmail.com`)
 - `middleware.ts` — cookie gate for `/dashboard` and `/auth`
 - `app/dashboard/layout.tsx` — admin role gate
-- `app/dashboard/_components/sidebar/menu.tsx` — admin navigation
-- `app/dashboard/users/users-table.tsx` — pattern for admin tables
+- `app/dashboard/_components/sidebar/menu.tsx` — admin navigation, including Schedules
+- `app/dashboard/users/users-table.tsx` — older admin user table, still uses client `admin.createUser`
+- `app/dashboard/glovo-accounts/` — Glovo account admin UI
+- `app/dashboard/members/` — member table, dialogs, and details
+- `app/dashboard/schedules/` — weekly schedule list and editor
 - `app/api/[[...route]]/route.ts` — register new Hono modules here
+- `app/api/features/members/` — member module and service
+- `app/api/features/schedules/` — schedule module and service
+- `schema/memberSchema.ts` — Yup schemas and the public `Member` type
+- `schema/scheduleSchema.ts` — schedule and shift Yup schemas and public types
 - `providers/query-provider.tsx` — default fetcher
-- `schema/paginationSchema.ts`, `schema/userSchema.ts`, `schema/authSchema.ts`
-- `components/ui/data-table.tsx`, `date-picker.tsx`, `time-picker.tsx`
+- `schema/paginationSchema.ts`, `schema/userSchema.ts`, `schema/authSchema.ts`, `schema/glovoAccountSchema.ts`
+- `components/ui/data-table.tsx`
+
+The shared `components/ui/date-picker.tsx` only shows the current month and disables past days. The shared `components/ui/time-picker.tsx` hides past times and uses 15-minute steps. The schedule UI uses native `input type="date"` and `input type="time"` instead.
 
 ## 7. Approved business requirements
 
@@ -87,54 +140,218 @@ Current `next.config.ts` again sets `typescript.ignoreBuildErrors` and `eslint.i
 6. Money is EUR integer cents. Percentages are basis points and must sum to 10,000. Payout rules are immutable. Each report stores the rule id it used.
 7. Wallet balance comes from an append-only ledger. Reserve and maintenance are fund ledgers fed by the payout rule. Settlements post ledger entries.
 8. Proxy workers have no login unless a later phase links an optional user.
-9. Audit log: actor, action, entity, before, after. Required for money, shifts, approvals, and settings.
+9. Audit log: actor, action, entity, before, after. Required for money, shifts, approvals, and settings. Glovo account writes and schedule/shift writes already append audit rows. Member profile writes do not.
 10. Admin and member dashboards are separate. Members never enter `/dashboard`.
 
 ## 8. Technical constraints
 
 - Do not rename or replace Better Auth models. New tables use the existing lowercase plural style and relate to `users.id`.
 - Do not store money as floats or edit a balance column without a ledger row in the same transaction.
-- Lock the shift row when approving a booking. Lock the wallet row when posting a ledger entry.
+- Lock the shift row when approving a booking. Lock the wallet row when posting a ledger entry. Schedule publish, close, and shift writes lock the parent `schedule_weeks` row with `SELECT ... FOR UPDATE`.
 - Store shifts as `timestamptz`, not local wall time.
-- React Query will keep showing stale data until the mutation invalidates the exact URL key.
+- React Query will keep showing stale data until the mutation invalidates the exact URL key. Member mutations invalidate every query whose first key starts with `/api/members`. Schedule mutations invalidate every query whose first key starts with `/api/schedules`.
 - `images.remotePatterns` allows every HTTPS host.
 - `.env.example` has contained live-looking secrets. Do not copy secrets into docs or commits. Rotate them if they were ever real.
 - `lib/auth.ts` custom `/api/auth/verify-email` looks up the token in `verifications.identifier`. Leave it unless email verification is actually failing.
 - `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` are unset. Email/password auth is the working method.
+- Installed Better Auth password length is 8 to 128. Member create validation matches that.
 
-## 9. Remaining phases
+## 9. Database migration status
 
-Do them in order. Each phase needs approval before code or a migration.
+Do not run `prisma migrate dev`, `prisma migrate deploy`, or `prisma db push` unless a later phase is explicitly approved to change the schema.
 
-1. **Schema.** Done in Phase 2. The client is generated. Money was not seeded. The migration file exists and has not been applied to the application database.
-2. **Members.** Profile API and admin member table. Role `member`. Confirm admins still reach `/dashboard` and members do not.
-3. **Glovo accounts.** Admin CRUD for identity and ciphertext. Reveal is a separate authenticated endpoint, only for the member with the approved assignment. Do not return secrets from list APIs.
-4. **Weeks and shifts.** Draft, publish, close. Members see published weeks only.
-5. **Assignments.** Request and review, with the row lock and exclusion constraint.
-6. **Work reports and performance.** Submit, accept, reject. Stats read accepted reports.
-7. **Payout rules, wallets, funds, settlements.** One financial phase.
-8. **Proxy workers.** Same assignment path, paid through `proxy_payments`. They have no wallet and no profit-distribution row. No login unless an optional user is linked.
-9. **Audit log.** Write it from the services above, then add the admin viewer.
-10. **Dashboards.** Admin overview and `app/(member)/member`, after the data they show exists.
+Applied on the application database, inspected before Phase 5 and unchanged by Phase 5:
 
-## 10. Status
+- `20251201035305_dev` — original Better Auth tables
+- `20261207173000_phase2_rider_schema` — operational schema, including `member_profiles`, `schedule_weeks`, `shifts`, checks, and `shifts_no_account_overlap`
+- `20261207162541` — replaces `shift_assignments_one_open` with a partial unique index on `(shiftId, assigneeKey)` where status is `requested` or `approved`. This file was already in the repo and already applied. Phase 5 did not edit it.
 
-Phase 1 is complete. Phase 2 added the operational schema and migration file. It did not apply that migration to the application database, seed money, or change authentication. Admin home and settings are still placeholders. Member dashboard, scheduling, money, proxy workers, and audit behavior do not exist yet.
+Phase 5 did not create or apply a migration. `prisma validate` reported the schema valid. `shifts_no_account_overlap` was still present after the schedule tests.
 
-Do not start Phase 3 until it is explicitly approved. Applying `20261207173000_phase2_rider_schema` to the application database also needs explicit approval.
+Later `migrate dev` runs can emit `DROP` statements for the custom Phase 2 constraints and triggers. Create those migrations with `--create-only` and remove those drops before apply. `GLOVO_CREDENTIAL_KEY` is not set and must not be committed.
 
-Last verified in Phase 2: `pnpm exec prisma validate`, `pnpm exec prisma generate`, and `pnpm exec tsc --noEmit` exited 0. `next.config.ts` still ignores TypeScript and ESLint errors during build. Run `tsc --noEmit` before trusting a production build.
+`20261207162541` is ordered before the Phase 2 migration, but its SQL assumes `shift_assignments_one_open` already exists. A fresh database can fail on that `DROP INDEX`. Do not reorder applied migrations.
 
-## 11. Phase 2 schema
+## 10. Phase 2 schema
 
 Generator `previewFeatures` includes `partialIndexes`. Output remains `prisma/generated`. Auth columns and the four auth models are unchanged except relation fields on `users`.
 
 Operational models: `glovo_accounts`, `financial_rules`, `member_profiles`, `proxy_workers`, `proxy_worker_rates`, `schedule_weeks`, `shifts`, `shift_assignments`, `work_reports`, `work_report_revisions`, `financial_periods`, `financial_distribution_allocations`, `wallets`, `fund_accounts`, `ledger_entries`, `payment_settlements`, `proxy_payments`, `proxy_payment_events`, `expenses`, `audit_logs`.
 
+`member_profiles`: `id`, unique `userId` with `onDelete: Restrict`, optional `phone`, `status` (`active` | `inactive`, default `active`), optional `notes`, `createdAt`, `updatedAt`.
+
+`schedule_weeks`: `id`, unique `weekStart` (`DATE`), `status` (`draft` | `published` | `closed`), `publishedAt`, `closedAt`, `createdByUserId`, `createdAt`, `updatedAt`. SQL check `schedule_weeks_monday_chk` requires `ISODOW = 1`.
+
+`shifts`: `id`, `scheduleWeekId`, `glovoAccountId`, `startsAt`, `endsAt` (`timestamptz`), `status` (`scheduled` | `cancelled`), `createdAt`, `updatedAt`. SQL check `shifts_time_order_chk` requires `endsAt > startsAt`. Exclusion `shifts_no_account_overlap` uses `tstzrange(startsAt, endsAt, '[)')` for the same `glovoAccountId` where `status <> cancelled`.
+
 Money is integer EUR cents. Rule shares are basis points and must sum to 10,000. Rules, rates, ledger rows, revisions, proxy payment events, and audit rows are append-only. Reserve and maintenance are `fund_accounts` per Glovo account. Remaining profit is pooled on `financial_periods` and split to member wallets. Rental is `rentalCents` on the accepted report, not a fund and not a payable. Reported shift expenses stay on the report and are not a reimbursement workflow. An accepted report's financial snapshot cannot be edited in place.
 
 Migration: `prisma/migrations/20261207173000_phase2_rider_schema/migration.sql`. It starts with `BEGIN` and ends with `COMMIT`. Custom SQL adds `btree_gist`, NULL-safe checks, three exclusion constraints (`shifts_no_account_overlap`, `shift_assignments_no_assignee_overlap`, `financial_periods_no_overlap`), copy and immutability triggers, the ledger balance cache, and an audit guard that rejects credential material. The assignee exclusion covers `requested` and `approved`.
 
-The migration was applied and rolled back on a scratch database only. A forced error before `COMMIT` left the new tables absent. The application database was checked before and after and does not contain `glovo_accounts`.
+## 11. Weekly schedule lifecycle
 
-Later `migrate dev` runs can emit `DROP` statements for these custom constraints and triggers. Create those migrations with `--create-only` and remove those drops before apply. `GLOVO_CREDENTIAL_KEY` is not set in this phase and must not be committed.
+`draft → published → closed`
+
+- Draft: an admin can add, update, and delete shifts.
+- Published: shift create, update, and delete return 409, "Published schedules cannot be edited". There is no correction or reopen endpoint.
+- Closed: the same writes return 409, "Closed schedules are read-only".
+- Close is allowed only from `published`. Closing a draft returns 409.
+- Publish is allowed only from `draft`. Publishing an empty week, or a week whose shifts are all `cancelled`, returns 400. At least one `scheduled` shift is required.
+- Every shift on the week, including cancelled shifts, must reference a Glovo account that still exists and is `active` before publish.
+- Publish and shift writes run in one interactive transaction. The week row is locked with `FOR UPDATE` before validation, so a second publish waits and then sees the new status.
+- Duplicate `weekStart` returns 409, "A schedule for this week already exists".
+- A shift id that does not belong to the schedule id in the URL returns 404. It is not updated or deleted.
+
+## 12. Shift conflict rules
+
+- The same Glovo account cannot have overlapping non-cancelled shifts, including shifts on other weeks.
+- Different Glovo accounts may overlap.
+- Ranges are half-open `[start, end)`. Back-to-back shifts are allowed.
+- A `cancelled` shift does not block a new shift. Draft update is how a shift becomes `cancelled`.
+- The application check returns 409 with the conflicting Madrid time, for example "This Glovo account already has a shift from 09:00 to 12:00 on 2026-12-14."
+- If the database exclusion still fires, Postgres `23P01` / Prisma errors that name `shifts_no_account_overlap` return 409, "This Glovo account already has an overlapping shift."
+- Do not remove or weaken `shifts_no_account_overlap`.
+- Member assignment overlap is not implemented. That belongs to the assignment phase. `shift_assignments_no_assignee_overlap` remains in the database.
+
+## 13. Timezone
+
+`lib/madrid-time.ts` converts Madrid wall-clock times with `Intl` and `timeZone: "Europe/Madrid"`. It does not use a fixed offset.
+
+- `weekStart` is written as UTC midnight of the calendar date so the `DATE` column does not shift. Monday is checked with the UTC weekday, and `schedule_weeks_monday_chk` remains the database backstop.
+- A shift must lie inside `[Monday 00:00, next Monday 00:00)` in Madrid. An end exactly at the next Monday 00:00 is allowed. A Sunday shift that runs past that instant is rejected.
+- If the end `HH:mm` is earlier than or equal to the start `HH:mm`, the end is the next calendar day.
+- A local time that does not exist on the spring-forward day is 400. Checked for 2026-03-29 02:30.
+- A local time that occurs twice on the fall-back day uses the earlier instant, the offset still in effect before the clock goes back. 2026-10-25 02:30 is stored as `2026-10-25T00:30:00.000Z`.
+- API shifts include both UTC instants and Madrid `date`, `endDate`, `startTime`, and `endTime`. The editor renders those fields and does not convert zones itself.
+- The shared date and time pickers are not used. See section 6.
+
+## 14. Phase 5 files
+
+Created:
+
+- `lib/madrid-time.ts`
+- `schema/scheduleSchema.ts`
+- `app/api/features/schedules/scheduleModule.ts`
+- `app/api/features/schedules/scheduleService.ts`
+- `app/dashboard/schedules/page.tsx`
+- `app/dashboard/schedules/schedules-table.tsx`
+- `app/dashboard/schedules/schedules-api.ts`
+- `app/dashboard/schedules/schedule-status.tsx`
+- `app/dashboard/schedules/[id]/page.tsx`
+- `app/dashboard/schedules/[id]/schedule-editor.tsx`
+
+Modified:
+
+- `app/api/[[...route]]/route.ts` — mounts `/schedules`
+- `app/dashboard/_components/sidebar/menu.tsx` — Schedules link
+- `schema/glovoAccountSchema.ts` — optional list `status`
+- `app/api/features/glovo-accounts/glovoAccountModule.ts` — list query schema
+- `app/api/features/glovo-accounts/glovoAccountService.ts` — status filter
+- `PROJECT_CONTEXT.md`
+
+## 15. API endpoints
+
+Schedule routes require an admin. Unauthenticated requests return 401. Any other role returns 403.
+
+| Method | Path | Behavior |
+|---|---|---|
+| GET | `/api/schedules` | Paginated `{ data, meta }`. Optional `search` is a `YYYY-MM-DD` week start. Optional `status` is `draft`, `published`, or `closed`. Each row has week start, week end, status, shift count, distinct account count, and timestamps. |
+| GET | `/api/schedules/:id` | The week and its shifts, ordered by `startsAt`. Includes the Glovo account label and status. No credential fields. |
+| POST | `/api/schedules` | Body `{ weekStart }`. Creates a draft. 201. Duplicate week is 409. A non-Monday is 400. |
+| PATCH | `/api/schedules/:id/publish` | Validates and publishes a draft. |
+| PATCH | `/api/schedules/:id/close` | Closes a published week. |
+| POST | `/api/schedules/:id/shifts` | Adds a `scheduled` shift to a draft. Body: `glovoAccountId`, Madrid `date`, `startTime`, `endTime`. 201. |
+| PUT | `/api/schedules/:id/shifts/:shiftId` | Updates a draft shift, including `status` `scheduled` or `cancelled`. |
+| DELETE | `/api/schedules/:id/shifts/:shiftId` | Deletes a draft shift. |
+
+`GET /api/glovo-accounts` still returns `{ data, meta }` and now accepts optional `status`.
+
+Existing member routes remain `/api/members`. Existing user routes remain `/api/users`.
+
+## 16. Environment
+
+No new environment variable in Phase 5.
+
+Still required for the app: `DATABASE_URL`, `BETTER_AUTH_SECRET`, `BETTER_AUTH_URL`. Credential writes still need `GLOVO_CREDENTIAL_KEY` and fail before insert when it is unset. Schedule tests created Glovo accounts through Prisma with no credentials, which the pair check allows. Google OAuth stays unset. Do not commit real secrets.
+
+## 17. Verification from Phase 5
+
+These commands were actually run:
+
+- `pnpm exec prisma validate` — schema valid. No schema edit.
+- `pnpm exec tsc --noEmit` — exit 0, including after the final UI copy change.
+- `pnpm lint` — failed. Next.js 16 no longer accepts `next lint` and reports the project directory `lint` as missing. ESLint was not claimed as passed.
+
+API checks against the running app, then cleanup:
+
+- Unauthenticated `GET /api/schedules` returned 401.
+- A non-admin session received 403 for list and create.
+- Tuesday `2026-12-08` returned 400. Monday `2026-12-07` returned 201 with `weekStart` `2026-12-07` and `weekEnd` `2026-12-13`.
+- The same Monday again returned 409.
+- Publish with no scheduled shift returned 400. Close of a draft returned 409.
+- An inactive Glovo account returned 400.
+- A shift at Madrid 09:00–12:00 was stored as `2026-12-07T08:00:00.000Z`.
+- A second account at the same time returned 201. The same account at 11:00–13:00 returned 409. The same account at 12:00–15:00 returned 201.
+- Cancelling the 09:00–12:00 shift returned 200, and a new 09:00–11:00 shift on that account returned 201.
+- Updating that shift through a different schedule id returned 404. A missing schedule returned 404.
+- Sunday 23:00–00:01 returned 400. Sunday 23:00–00:00 returned 201.
+- Publish returned 200. A later shift update returned 409. Close returned 200. A later delete returned 409.
+- `2026-03-29` 02:30 returned 400. `2026-03-29` 03:30 was stored as `2026-03-29T01:30:00.000Z`.
+- `2026-10-25` 02:30 was stored as `2026-10-25T00:30:00.000Z`.
+- Two concurrent overlapping creates for one account returned 201 and 409.
+- `GET /api/schedules?search=2026-12-07&status=closed` returned that one week.
+- `GET /api/glovo-accounts?status=active` returned only active accounts.
+- Schedule detail JSON did not contain `credential`.
+- `shifts_no_account_overlap` was still present.
+
+The admin UI was exercised in the browser while signed in as the seeded admin:
+
+- `/dashboard/schedules` is in the sidebar and shows an empty list, a week-start search, and a status filter.
+- A Tuesday was rejected in the create dialog with "Week start must be a Monday".
+- Monday 14 Dec 2026 opened the editor for 14–20 Dec, with Monday through Sunday and a Draft badge.
+- Adding a 09:00–12:00 shift on the active test account updated the day and the counts without a manual reload.
+- A second 10:00–13:00 shift on the same account showed "This Glovo account already has a shift from 09:00 to 12:00 on 2026-12-14."
+- Returning to the list showed the new draft row.
+
+The browser Publish click was not completed. Publish, published immutability, and close were verified through the API.
+
+Temporary users, Glovo accounts, shifts, and schedule weeks were deleted. The database was left with one admin user, zero schedule weeks, and zero Phase 5 Glovo accounts. Append-only `audit_logs` rows from the test remain. They do not contain credentials.
+
+A browser hydration notice on the schedules page was `data-cursor-ref` attributes injected by the browser tool, not a server/client text mismatch in the app.
+
+## 18. Known limitations
+
+- Inactive members can still sign in. Status is not a ban.
+- Sign-up and the Users admin screen still create role `user` without a member profile. `GET /api/members/me` is 404 for those users.
+- Member writes do not append `audit_logs`. Schedule and shift writes do.
+- `middleware.ts` does not check roles. The dashboard layout does.
+- `next.config.ts` ignores TypeScript and ESLint during `next build`. Run `tsc --noEmit` before trusting a production build.
+- `pnpm lint` and ESLint cannot run on TypeScript 7 with the installed `typescript-eslint`.
+- `GLOVO_CREDENTIAL_KEY` is unset, so Glovo credential writes fail before insert.
+- Google sign-in is not configured.
+- Published and closed weeks cannot be corrected. There is no reopen.
+- Ambiguous fall-back times are stored as the earlier Madrid instant. The UI does not ask which occurrence the admin meant.
+- The shift form loads active Glovo accounts in pages of 100, up to 20 pages.
+- Member shift listing, member shift booking, assignment approval, member overlap validation, the member dashboard, work reports, wallets, proxy workers, financial distribution, and credential reveal are not implemented.
+- Admin home and settings are still placeholders. Fitness and car-rental starter screens remain.
+
+## 19. Next phase
+
+Do not start the next phase until it is explicitly approved.
+
+Next phase: Shift Assignments. A member or a proxy worker requests a shift. Status is requested, approved, rejected, or cancelled. Overlapping requested or approved assignments for the same person are rejected. Rejected and cancelled rows do not count. `shift_assignments_no_assignee_overlap` is the database backstop. Lock the shift row when approving a booking.
+
+Member shift visibility was not added in Phase 5. Add it only when that assignment phase, or a later approved phase, explicitly includes it. The planned member home remains `app/(member)/member`. Do not put it inside `app/dashboard`.
+
+Still do not implement, until their own phases:
+
+- Glovo credential reveal
+- Work reports and performance
+- Wallets, payout rules, and settlements
+- Proxy workers, unless the assignment phase explicitly includes proxy assignment
+- Financial distribution
+- Performance leaderboard
+- Audit log viewer
+- Admin overview dashboard
+
+For every future phase, start a new Cursor Chat, read PROJECT_CONTEXT.md first, inspect the actual source code, and update PROJECT_CONTEXT.md comprehensively before declaring the phase complete.
