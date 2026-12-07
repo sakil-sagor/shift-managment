@@ -4,9 +4,15 @@ import { cors } from "hono/cors";
 import { logger } from "hono/logger";
 import { secureHeaders } from "hono/secure-headers";
 import { handle } from "hono/vercel";
+import assignmentModule, {
+  scheduleAssignmentRoutes,
+  shiftAssignmentRoutes,
+} from "../features/assignments/assignmentModule";
 import authModule from "../features/auth/authModule";
 import glovoAccountModule from "../features/glovo-accounts/glovoAccountModule";
 import memberModule from "../features/members/memberModule";
+import memberShiftModule from "../features/member-shifts/memberShiftModule";
+import proxyWorkerModule from "../features/proxy-workers/proxyWorkerModule";
 import scheduleModule from "../features/schedules/scheduleModule";
 import signUploadModule from "../features/sign-upload/signUploadModule";
 import userModule from "../features/users/userModule";
@@ -29,6 +35,11 @@ app.route("/users", userModule);
 app.route("/glovo-accounts", glovoAccountModule);
 app.route("/members", memberModule);
 app.route("/schedules", scheduleModule);
+app.route("/schedules", scheduleAssignmentRoutes);
+app.route("/assignments", assignmentModule);
+app.route("/shifts", shiftAssignmentRoutes);
+app.route("/member-shifts", memberShiftModule);
+app.route("/proxy-workers", proxyWorkerModule);
 
 app.route("/sign-upload", signUploadModule);
 

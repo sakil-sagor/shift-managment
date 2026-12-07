@@ -15,6 +15,7 @@ import type { auth } from "@/lib/auth";
 import { signOut } from "@/lib/auth-client";
 import { useProgress } from "@bprogress/next";
 import {
+  CalendarDays,
   ChevronDown,
   LayoutGrid,
   LogOut,
@@ -31,6 +32,7 @@ export const ProfileDropdown = ({ session }: { session: Session }) => {
   const router = useRouter();
   const { start, stop } = useProgress();
   const isAdmin = session?.user?.role === "admin";
+  const isMember = session?.user?.role === "member";
 
   // Handle sign-out & progressbar
   const handleSignout = async () => {
@@ -79,6 +81,14 @@ export const ProfileDropdown = ({ session }: { session: Session }) => {
               <Link href="/dashboard">
                 <LayoutGrid aria-hidden="true" />
                 <span>Dashboard</span>
+              </Link>
+            </DropdownMenuItem>
+          )}
+          {isMember && (
+            <DropdownMenuItem asChild>
+              <Link href="/member">
+                <CalendarDays aria-hidden="true" />
+                <span>My shifts</span>
               </Link>
             </DropdownMenuItem>
           )}

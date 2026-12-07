@@ -12,6 +12,7 @@ import {
 import prisma from "@/lib/prisma";
 import { Prisma } from "@/prisma/generated/client";
 import {
+  AssignmentStatus,
   ScheduleWeekStatus,
   ShiftStatus,
   type GlovoAccountStatus,
@@ -623,6 +624,19 @@ export const scheduleService = {
         if (week.status !== ScheduleWeekStatus.published) {
           throw new HTTPException(409, {
             message: "Only a published schedule can be closed",
+          });
+        }
+
+        const pendingRequests = await tx.shift_assignments.count({
+          where: {
+            status: AssignmentStatus.requested,
+            shift: { scheduleWeekId: week.id },
+          },
+        });
+
+        if (pendingRequests > 0) {
+          throw new HTTPException(409, {
+            message: "Reject or cancel open shift requests before closing this week",
           });
         }
 

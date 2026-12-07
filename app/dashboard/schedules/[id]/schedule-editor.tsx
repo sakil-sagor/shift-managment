@@ -1,5 +1,6 @@
 "use client";
 
+import { ShiftAssignments } from "./shift-assignments";
 import { ScheduleStatusBadge } from "@/app/dashboard/schedules/schedule-status";
 import {
   activeAccountsQueryKey,
@@ -369,6 +370,10 @@ const ScheduleEditor = ({ id }: { id: string }) => {
                 );
               })}
             </div>
+
+            {schedule.status !== "draft" ? (
+              <ShiftAssignments scheduleId={schedule.id} weekStatus={schedule.status} />
+            ) : null}
           </div>
         ) : null}
       </div>
@@ -559,7 +564,7 @@ const ScheduleEditor = ({ id }: { id: string }) => {
         onClose={() => setConfirmClose(false)}
       >
         <p className="mb-5 text-sm text-muted-foreground">
-          Close this published week? Closed schedules are read-only and cannot be reopened.
+          Close this published week? Closed schedules are read-only and cannot be reopened. Reject or cancel any open shift requests first. Approved assignments stay in place.
         </p>
         <div className="flex justify-end gap-3 py-5">
           <Button type="button" variant="secondary" onClick={() => setConfirmClose(false)}>

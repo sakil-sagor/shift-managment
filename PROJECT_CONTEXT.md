@@ -1,6 +1,6 @@
 # Project context
 
-Handover for future work on the Glovo Rider Management System. This is the approved direction as of 7 Dec 2026, after Phase 5.
+Handover for future work on the Glovo Rider Management System. This is the approved direction as of 7 Dec 2026, after Phase 6.
 
 For every future phase, start a new Cursor Chat, read PROJECT_CONTEXT.md first, inspect the actual source code, and update PROJECT_CONTEXT.md comprehensively before declaring the phase complete.
 
@@ -10,7 +10,7 @@ Do not rebuild authentication. Do not start a later phase until it is explicitly
 
 The repo is an existing Next.js starter being extended into a single-company rider operations app. Riders (members) book weekly shifts on company-owned Glovo courier accounts. Admins approve bookings, accept work reports, and settle pay. External proxy workers can be assigned shifts and paid, and they do not get login accounts.
 
-Phase 1 stabilized the starter. Phase 2 added the operational schema. Phase 3 added admin Glovo account management. Phase 4 added member profiles and the admin member screens. Phase 5 added admin weekly schedules and shifts. Members cannot list or book shifts yet. The starter still contains an older fitness product and a car-rental marketing site. Those stay until a later cleanup is approved.
+Phase 1 stabilized the starter. Phase 2 added the operational schema. Phase 3 added admin Glovo account management. Phase 4 added member profiles and the admin member screens. Phase 5 added admin weekly schedules and shifts. Phase 6 lets members request published shifts and lets admins approve, assign, cancel, and reassign them, including proxy workers. The starter still contains an older fitness product and a car-rental marketing site. Those stay until a later cleanup is approved.
 
 ## 2. Stack
 
@@ -52,7 +52,7 @@ The generated client the app imports is `@/prisma/generated/client` (`prisma/gen
 - `requiresAuth` and `requiresAdmin` live in `app/api/lib/authHandler.ts`.
 - Current user API: `GET` and `PUT /api/users/me` require a session. `GET /api/users`, `GET /api/users/suggestions`, and `GET /api/users/:id` require an admin.
 - Member API: admin routes use `requiresAdmin`. `GET /api/members/me` uses `requiresAuth` and loads only `session.user.id`.
-- Schedule and shift routes all use `requiresAdmin`. There is no member schedule or shift route.
+- Schedule and shift routes all use `requiresAdmin`. Member shift routes are under `/api/member-shifts` and require a session whose role is `member`. Admins receive 403 there. Role `user` receives 404. Assignment and proxy-worker routes use `requiresAdmin`.
 - Cloudinary sign, video delete, and profile image upload require a session.
 - Page middleware does not protect `/api/*`. New Hono modules must apply `requiresAuth` or `requiresAdmin` themselves.
 
@@ -106,19 +106,41 @@ Shifts belong to one week and one Glovo account. Wall-clock date and `HH:mm` tim
 
 Schedule and shift writes append `audit_logs` rows. `audit_logs` is append-only, so those rows cannot be deleted later. They store ids, status, and times. They do not store Glovo credentials.
 
+### Phase 6
+
+Phase 6 adds shift assignments. No schema change and no new migration. The existing `shift_assignments` statuses, `shift_assignments_one_open`, `shift_assignments_one_approved`, and `shift_assignments_no_assignee_overlap` are the data model.
+
+A member request inserts `requested`. Admin approve moves that row to `approved`. Direct assign promotes the assignee's existing `requested` row on that shift when one exists, and otherwise inserts `approved`. Reassign cancels the current `approved` row and promotes the replacement's `requested` row when one exists. The owner trigger still forbids changing the assignee on a row. Rejected and cancelled rows stay in the table. Approving or directly assigning auto-rejects the other `requested` rows on that shift.
+
+Assignment writes require a `published` week and a `scheduled` shift. They lock the week row, then the shift row. An approved row with a `work_reports` row cannot be cancelled or reassigned. Inactive members can read their own history and cancel their own pending request. They cannot request, and admins cannot approve, directly assign, or reassign them. Deactivation does not change an existing `approved` row.
+
+Close now returns 409, `Reject or cancel open shift requests before closing this week`, while any `requested` row remains. Approved rows are not changed by close. With no pending requests, close behaves as it did in Phase 5.
+
+Proxy workers are an admin registry at `/dashboard/proxy-workers`. They have no login and no rate in this phase. Admin direct assign and reassign can target an active proxy worker. The assignee key is `proxy:{id}`.
+
+Credential reveal is not implemented. List and detail responses still omit ciphertext and plaintext.
+
+Member pages live at `/member`, not under `/dashboard`. `middleware.ts` now requires a session cookie for `/member` as well as `/dashboard`. The member layout checks the role. Admins are sent back to `/dashboard`.
+
 ## 6. Important paths
 
 - `lib/auth.ts`, `lib/auth-client.ts` — Better Auth server and client
 - `lib/prisma.ts` — Prisma 7 client
 - `lib/madrid-time.ts` — Europe/Madrid conversion, week bounds, and shift instants
 - `prisma/schema.prisma`, `prisma.config.ts`, `prisma/seed.ts` — schema, URL, admin seed (`admin@gmail.com`)
-- `middleware.ts` — cookie gate for `/dashboard` and `/auth`
+- `middleware.ts` — cookie gate for `/dashboard`, `/member`, and `/auth`
 - `app/dashboard/layout.tsx` — admin role gate
-- `app/dashboard/_components/sidebar/menu.tsx` — admin navigation, including Schedules
+- `app/dashboard/_components/sidebar/menu.tsx` — admin navigation, including Schedules and Proxy workers
 - `app/dashboard/users/users-table.tsx` — older admin user table, still uses client `admin.createUser`
 - `app/dashboard/glovo-accounts/` — Glovo account admin UI
 - `app/dashboard/members/` — member table, dialogs, and details
-- `app/dashboard/schedules/` — weekly schedule list and editor
+- `app/dashboard/schedules/` — weekly schedule list and editor, including the published-week assignment panel
+- `app/(member)/member/` — member weeks, shift requests, and own assignments
+- `app/dashboard/proxy-workers/` — proxy worker registry
+- `app/api/features/assignments/` — admin assignment module and service
+- `app/api/features/member-shifts/` — member shift module
+- `app/api/features/proxy-workers/` — proxy worker module
+- `schema/assignmentSchema.ts`, `schema/proxyWorkerSchema.ts`
 - `app/api/[[...route]]/route.ts` — register new Hono modules here
 - `app/api/features/members/` — member module and service
 - `app/api/features/schedules/` — schedule module and service
@@ -195,7 +217,7 @@ Migration: `prisma/migrations/20261207173000_phase2_rider_schema/migration.sql`.
 - Draft: an admin can add, update, and delete shifts.
 - Published: shift create, update, and delete return 409, "Published schedules cannot be edited". There is no correction or reopen endpoint.
 - Closed: the same writes return 409, "Closed schedules are read-only".
-- Close is allowed only from `published`. Closing a draft returns 409.
+- Close is allowed only from `published`. Closing a draft returns 409. Closing a published week that still has a `requested` assignment returns 409, `Reject or cancel open shift requests before closing this week`. Approved assignments do not block close and are not changed by it.
 - Publish is allowed only from `draft`. Publishing an empty week, or a week whose shifts are all `cancelled`, returns 400. At least one `scheduled` shift is required.
 - Every shift on the week, including cancelled shifts, must reference a Glovo account that still exists and is `active` before publish.
 - Publish and shift writes run in one interactive transaction. The week row is locked with `FOR UPDATE` before validation, so a second publish waits and then sees the new status.
@@ -210,8 +232,8 @@ Migration: `prisma/migrations/20261207173000_phase2_rider_schema/migration.sql`.
 - A `cancelled` shift does not block a new shift. Draft update is how a shift becomes `cancelled`.
 - The application check returns 409 with the conflicting Madrid time, for example "This Glovo account already has a shift from 09:00 to 12:00 on 2026-12-14."
 - If the database exclusion still fires, Postgres `23P01` / Prisma errors that name `shifts_no_account_overlap` return 409, "This Glovo account already has an overlapping shift."
-- Do not remove or weaken `shifts_no_account_overlap`.
-- Member assignment overlap is not implemented. That belongs to the assignment phase. `shift_assignments_no_assignee_overlap` remains in the database.
+- Do not remove or weaken `shifts_no_account_overlap` or `shift_assignments_no_assignee_overlap`.
+- `requested` and `approved` assignments for the same `assigneeKey` cannot overlap. Rejected and cancelled rows do not count. Back-to-back ranges are allowed. A second `approved` row on one shift is rejected by `shift_assignments_one_approved`.
 
 ## 13. Timezone
 
@@ -268,6 +290,26 @@ Schedule routes require an admin. Unauthenticated requests return 401. Any other
 
 Existing member routes remain `/api/members`. Existing user routes remain `/api/users`.
 
+Phase 6 assignment routes:
+
+| Method | Path | Access | Behavior |
+|---|---|---|---|
+| GET | `/api/member-shifts/weeks` | member | Published and closed weeks. Inactive members can read. |
+| GET | `/api/member-shifts/weeks/:id` | member | Scheduled shifts with availability. Draft weeks are 404. |
+| GET | `/api/member-shifts/assignments` | member | The caller's own rows. |
+| POST | `/api/member-shifts/shifts/:shiftId/requests` | active member | Creates `requested`. Inactive members receive 403. |
+| PATCH | `/api/member-shifts/assignments/:id/cancel` | member | Cancels the caller's own `requested` row. |
+| GET | `/api/assignments` | admin | Paginated assignment rows. No credentials. |
+| GET | `/api/schedules/:id/assignment-summary` | admin | Scheduled shifts, approved assignee, and request count. |
+| POST | `/api/shifts/:shiftId/assignments` | admin | Direct assign. Promotes an existing request for that assignee. |
+| PATCH | `/api/assignments/:id/approve` | admin | Approves a request. |
+| PATCH | `/api/assignments/:id/reject` | admin | Rejects a request, including one from an inactive member. |
+| PATCH | `/api/assignments/:id/cancel` | admin | Cancels `requested`, or `approved` when no work report exists. |
+| POST | `/api/assignments/:id/reassign` | admin | Cancels the approved row and promotes or inserts the replacement. |
+| GET, POST | `/api/proxy-workers` | admin | List and create proxy workers. |
+| PATCH | `/api/proxy-workers/:id` | admin | Update name, phone, or notes. |
+| PATCH | `/api/proxy-workers/:id/status` | admin | Activate or deactivate. |
+
 ## 16. Environment
 
 No new environment variable in Phase 5.
@@ -323,32 +365,34 @@ A browser hydration notice on the schedules page was `data-cursor-ref` attribute
 
 - Inactive members can still sign in. Status is not a ban.
 - Sign-up and the Users admin screen still create role `user` without a member profile. `GET /api/members/me` is 404 for those users.
-- Member writes do not append `audit_logs`. Schedule and shift writes do.
-- `middleware.ts` does not check roles. The dashboard layout does.
+- Member writes do not append `audit_logs`. Schedule, shift, assignment, and proxy-worker writes do.
+- `middleware.ts` does not check roles. The dashboard layout and the member layout do.
 - `next.config.ts` ignores TypeScript and ESLint during `next build`. Run `tsc --noEmit` before trusting a production build.
 - `pnpm lint` and ESLint cannot run on TypeScript 7 with the installed `typescript-eslint`.
 - `GLOVO_CREDENTIAL_KEY` is unset, so Glovo credential writes fail before insert.
 - Google sign-in is not configured.
 - Published and closed weeks cannot be corrected. There is no reopen.
 - Ambiguous fall-back times are stored as the earlier Madrid instant. The UI does not ask which occurrence the admin meant.
-- The shift form loads active Glovo accounts in pages of 100, up to 20 pages.
-- Member shift listing, member shift booking, assignment approval, member overlap validation, the member dashboard, work reports, wallets, proxy workers, financial distribution, and credential reveal are not implemented.
+- The shift form and the assignment member list each load active records in pages of 100.
+- Work reports, wallets, proxy rates and payments, financial distribution, and credential reveal are not implemented. An approved assignment that already has a work report cannot be cancelled or reassigned.
 - Admin home and settings are still placeholders. Fitness and car-rental starter screens remain.
 
 ## 19. Next phase
 
 Do not start the next phase until it is explicitly approved.
 
-Next phase: Shift Assignments. A member or a proxy worker requests a shift. Status is requested, approved, rejected, or cancelled. Overlapping requested or approved assignments for the same person are rejected. Rejected and cancelled rows do not count. `shift_assignments_no_assignee_overlap` is the database backstop. Lock the shift row when approving a booking.
+Next phase: Glovo credential reveal for the member who holds the approved assignment, or work reports. Do not start either until it is explicitly approved.
 
-Member shift visibility was not added in Phase 5. Add it only when that assignment phase, or a later approved phase, explicitly includes it. The planned member home remains `app/(member)/member`. Do not put it inside `app/dashboard`.
+Credential reveal must check the approved assignment, audit the reveal without the secret, and must not return credentials from ordinary list or detail responses. Proxy assignments do not qualify. `GLOVO_CREDENTIAL_KEY` is still unset.
+
+The member home is `app/(member)/member`. Do not put it inside `app/dashboard`.
 
 Still do not implement, until their own phases:
 
 - Glovo credential reveal
 - Work reports and performance
 - Wallets, payout rules, and settlements
-- Proxy workers, unless the assignment phase explicitly includes proxy assignment
+- Proxy worker rates and payments
 - Financial distribution
 - Performance leaderboard
 - Audit log viewer

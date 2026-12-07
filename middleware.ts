@@ -8,10 +8,11 @@ export async function middleware(request: NextRequest) {
   const isAuthRoute = pathname === "/auth" || pathname.startsWith("/auth/");
   const isDashboardRoute =
     pathname === "/dashboard" || pathname.startsWith("/dashboard/");
+  const isMemberRoute = pathname === "/member" || pathname.startsWith("/member/");
   const isUploadVideoRoute = pathname === "/upload-video/*";
 
   // Redirect unauthenticated users away from protected routes
-  if ((isDashboardRoute || isUploadVideoRoute) && !session) {
+  if ((isDashboardRoute || isUploadVideoRoute || isMemberRoute) && !session) {
     return NextResponse.redirect(new URL("/auth/sign-in", request.url));
   }
 
