@@ -4,6 +4,26 @@ import prisma from "@/lib/prisma";
 import type { PaginationQuery } from "@/schema/paginationSchema";
 import { HTTPException } from "hono/http-exception";
 
+const userPublicSelect = {
+  id: true,
+  name: true,
+  email: true,
+  createdAt: true,
+  updatedAt: true,
+  banned: true,
+  image: true,
+  role: true,
+  emailVerified: true,
+} as const;
+
+// totalPoints is not a users column. Profile screens still read the field.
+function withRewardPoints<T extends object>(user: T) {
+  return {
+    ...user,
+    totalPoints: 0,
+  };
+}
+
 export const userService = {
   // Get all users
   getUsers: async (query: PaginationQuery) => {
@@ -131,18 +151,7 @@ export const userService = {
       where: {
         id: session.user.id,
       },
-      select: {
-        id: true,
-        name: true,
-        email: true,
-        totalPoints: true,
-        createdAt: true,
-        updatedAt: true,
-        banned: true,
-        image: true,
-        role: true,
-        emailVerified: true,
-      },
+      select: userPublicSelect,
     });
 
     if (!user) {
@@ -151,7 +160,7 @@ export const userService = {
       });
     }
 
-    return user;
+    return withRewardPoints(user);
   },
 
   // Update current user profile
@@ -176,21 +185,10 @@ export const userService = {
         ...(data.email && { email: data.email }),
         ...(data.image && { image: data.image }),
       },
-      select: {
-        id: true,
-        name: true,
-        email: true,
-        totalPoints: true,
-        createdAt: true,
-        updatedAt: true,
-        banned: true,
-        image: true,
-        role: true,
-        emailVerified: true,
-      },
+      select: userPublicSelect,
     });
 
-    return updatedUser;
+    return withRewardPoints(updatedUser);
   },
 
   // Get user by id
@@ -199,17 +197,7 @@ export const userService = {
       where: {
         id,
       },
-      select: {
-        id: true,
-        name: true,
-        email: true,
-        totalPoints: true,
-        createdAt: true,
-        banned: true,
-        image: true,
-        role: true,
-        emailVerified: true,
-      },
+      select: userPublicSelect,
     });
 
     if (!user) {
@@ -218,7 +206,7 @@ export const userService = {
       });
     }
 
-    return user;
+    return withRewardPoints(user);
   },
 
   // Get leaderboard data with user stats

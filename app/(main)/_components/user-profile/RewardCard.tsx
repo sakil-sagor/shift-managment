@@ -1,7 +1,7 @@
 "use client";
 
 import { Card } from "@/components/ui/card";
-import { UserReward } from "@/hooks/useUserProfile";
+import { UserReward } from "@/lib/dataTypes";
 import { formatDate } from "@/lib/date-format";
 import { Award, Eye, Heart, Star, ThumbsDown, Video } from "lucide-react";
 

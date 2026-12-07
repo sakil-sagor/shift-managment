@@ -24,6 +24,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { admin } from "@/lib/auth-client";
 import { formatDate } from "@/lib/date-format";
 import { signUpSchema } from "@/schema/authSchema";
+import { PaginatedData } from "@/lib/dataTypes";
 import { User } from "@/schema/userSchema";
 import { yupResolver } from "@hookform/resolvers/yup";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -62,9 +63,17 @@ export const UsersTable = () => {
 
   // Get users data
   const url = `/api/users?page=${pagination.pageIndex}&limit=${pagination.pageSize}${debouncedSearch.trim() ? `&search=${encodeURIComponent(debouncedSearch.trim())}` : ""}`;
-  const { isPending: isValidating, data } = useQuery({
+  const { isPending: isValidating, data } = useQuery<PaginatedData<User>>({
     queryKey: [url],
   });
+  const tableData: PaginatedData<User> = data ?? {
+    data: [],
+    meta: {
+      page: pagination.pageIndex,
+      limit: pagination.pageSize,
+      total: 0,
+    },
+  };
 
   // Add User Form
   const addUserForm = useForm({
@@ -425,7 +434,7 @@ export const UsersTable = () => {
           />
         </div>
         <DataTable
-          data={data}
+          data={tableData}
           columns={columns}
           isPending={isValidating}
           pagination={pagination}

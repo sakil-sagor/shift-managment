@@ -1,8 +1,14 @@
 import cloudinary from "@/app/api/lib/cloudinary";
+import { getSession } from "@/lib/auth";
 import { NextRequest, NextResponse } from "next/server";
 
 export async function POST(request: NextRequest) {
   try {
+    const session = await getSession();
+    if (!session) {
+      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    }
+
     // Check if Cloudinary is configured
     if (
       !process.env.NEXT_PUBLIC_CLOUDINARY_CLOUD_NAME ||
@@ -73,20 +79,9 @@ export async function POST(request: NextRequest) {
   } catch (error) {
     console.error("Cloudinary upload error:", error);
 
-    // Provide more specific error messages
-    let errorMessage = "Failed to upload file";
-    if (error instanceof Error) {
-      if (error.message.includes("Invalid api_key")) {
-        errorMessage = "Invalid Cloudinary API key";
-      } else if (error.message.includes("cloud_name")) {
-        errorMessage = "Invalid Cloudinary cloud name";
-      } else if (error.message.includes("api_secret")) {
-        errorMessage = "Invalid Cloudinary API secret";
-      } else {
-        errorMessage = error.message;
-      }
-    }
-
-    return NextResponse.json({ error: errorMessage }, { status: 500 });
+    return NextResponse.json(
+      { error: "Failed to upload file" },
+      { status: 500 },
+    );
   }
 }
