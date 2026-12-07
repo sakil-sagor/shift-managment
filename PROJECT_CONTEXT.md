@@ -1,6 +1,6 @@
 # Project context
 
-Handover for future work on the Glovo Rider Management System. This is the approved direction as of 7 Dec 2026, after the Phase 9 audit log was added. The Phase 7 migration is applied. Two Phase 8 migrations are written and not applied. Phase 9 did not add or apply a migration.
+Handover for future work on the Glovo Rider Management System. This is the approved direction as of 7 Dec 2026, after Phase 10 dashboards were added. The Phase 7 migration is applied. Two Phase 8 migrations are written and not applied. Phases 9 and 10 did not add or apply a migration.
 
 For every future phase, start a new Cursor Chat, read PROJECT_CONTEXT.md first, inspect the actual source code, and update PROJECT_CONTEXT.md comprehensively before declaring the phase complete.
 
@@ -144,6 +144,9 @@ Member pages live at `/member`, not under `/dashboard`. `middleware.ts` now requ
 - `app/api/[[...route]]/route.ts` — register new Hono modules here
 - `app/api/features/audit-logs/` — admin audit list and detail
 - `app/dashboard/audit-logs/` — admin audit log page
+- `app/api/features/dashboard/` — read-only admin and member dashboard aggregates
+- `app/dashboard/_components/dashboardComp/` — admin dashboard
+- `app/(member)/member/member-dashboard.tsx` — member dashboard on `/member`
 - `schema/auditLogSchema.ts` — audit list and detail validation
 - `app/api/features/members/` — member module and service
 - `app/api/features/schedules/` — schedule module and service
@@ -389,13 +392,13 @@ A browser hydration notice on the schedules page was `data-cursor-ref` attribute
 - Ambiguous fall-back times are stored as the earlier Madrid instant. The UI does not ask which occurrence the admin meant.
 - The shift form and the assignment member list each load active records in pages of 100.
 - Work reports, financial rules, periods, wallets, settlements, proxy rates and payments, and expenses are implemented. Posting a period, voiding a posted period, and creating rental or remaining funds fail until the two Phase 8 migrations are deployed. Reserve and maintenance expenses can be posted on the current database. An approved assignment that already has a work report cannot be cancelled or reassigned. A voided period does not release its reports, because `financialPeriodId` is fill-once.
-- Admin home and settings are still placeholders. Fitness and car-rental starter screens remain.
+- Admin settings are still a placeholder. The admin home is the Phase 10 operations dashboard. Fitness and car-rental starter screens remain.
 
 ## 19. Next phase
 
 Do not start the next phase until it is explicitly approved.
 
-Phase 7 is applied and `scripts/phase7-gate.ts` passed. Phase 8 is implemented in application code. Do not apply `20261207213000_phase8_finance_enums` or `20261207213100_phase8_finance_ledger` until a later message explicitly approves `prisma migrate deploy`. Phase 9 is implemented and did not change the schema. Do not start Phase 10.
+Phase 7 is applied and `scripts/phase7-gate.ts` passed. Phase 8 is implemented in application code. Do not apply `20261207213000_phase8_finance_enums` or `20261207213100_phase8_finance_ledger` until a later message explicitly approves `prisma migrate deploy`. Phase 9 and Phase 10 are implemented and did not change the schema. Do not start Phase 11.
 
 Credential reveal, if approved later, must check the approved assignment, audit the reveal without the secret, and must not return credentials from ordinary list or detail responses. Proxy assignments do not qualify. `GLOVO_CREDENTIAL_KEY` is still unset.
 
@@ -406,7 +409,6 @@ Still do not implement, until their own phases:
 - Glovo credential reveal
 - Applying the Phase 8 ledger migrations
 - Performance leaderboard
-- Admin overview dashboard
 
 ## 20. Phase 7
 
@@ -667,5 +669,79 @@ The check left its member, Glovo accounts, schedule, accepted and rejected repor
 - Older assignment and work-report rows resolve a Glovo account only while the related row still exists.
 - `loginUsername` remains visible to admins in Glovo account audit metadata.
 - There is no member view of the global audit log.
+
+## 23. Phase 10
+
+Phase 10 adds the admin operations dashboard and the member personal dashboard. No schema change and no migration. Fitness and car rental were not changed. Period posting and voiding were not changed. The two Phase 8 migrations stay unapplied.
+
+### Routes
+
+Both routes are read-only. Dates are required `YYYY-MM-DD` query parameters. A reversed range is 400. Bounds are Europe/Madrid midnight through the start of the day after `to`, using the same conversion as work reports.
+
+| Method | Path | Access | Behavior |
+|---|---|---|---|
+| GET | `/api/dashboard/admin` | admin | Operational counts, accepted performance, posted snapshot sums, current ledger balances, and recent audit rows. |
+| GET | `/api/dashboard/member` | member | The caller's shifts, accepted performance, recent reports, and wallet. Admin is 403. Role `user` is 404. |
+
+`requiresAdmin` and `requiresAuth` run first. The services call `requireAdminId` and `requireMemberProfileId` again. A member id in the query is ignored.
+
+The admin page is `/dashboard`. The member dashboard is the top of `/member`, above the existing published-weeks list. Weeks stay at `/member#weeks`. Members do not enter `/dashboard`.
+
+### What the date filter changes
+
+Today, this week, this month, and a custom range are computed in Europe/Madrid. This week is Monday through Sunday. This month is the Madrid calendar month.
+
+The range applies to scheduled shifts, accepted and submitted reports, accepted performance, completed member shifts, posted snapshot sums, and audit rows. It does not rewrite current balances.
+
+These stay current, and the UI says so: Glovo and member counts, in-progress assignments, the pending request queue, fund balances, wallet balances, settlement totals, outstanding proxy pay, and the count of calculated periods.
+
+### Figures
+
+Accepted hours, orders, rates, and accepted gross come from `workReportService.performance` and `performanceMine`. That gross is accepted work-report income. It is not posted income.
+
+Posted gross, rental, reserve, maintenance, and remaining are sums of the stored snapshot columns on reports whose `financialPeriodId` points at a period with status `posted` and whose `actualStartsAt` is in range. Calculated periods are a count only. `remainingPoolCents` and period-detail reconciliation are not shown.
+
+Reserve and maintenance balances are sums of `fund_accounts.cachedBalanceCents` from `fundService.list`. Rental and remaining are the same sum only when those `FundKind` values exist in PostgreSQL. Until the Phase 8 enum migration is applied they are `unavailable`, not zero. Wallet total is `SUM(wallets.cachedBalanceCents)`. Outstanding proxy pay comes from `proxyPaymentService.outstanding`.
+
+Scheduled shifts are `scheduled` shifts whose start falls in the range. Currently assigned means an approved assignment on a scheduled shift where the current instant is inside `[startsAt, endsAt)`. A completed member shift is that member's approved scheduled shift that has already ended and whose start falls in the range. Upcoming shifts are the member's future approved shifts, soonest first, capped at five for the list. The count is the full count.
+
+Recent audit rows use the sanitized list shape from `auditLogService.list`, limited to eight, with no before/after JSON. Dashboard JSON does not include `loginUsername`, passwords, or credential ciphertext.
+
+The member wallet block is `walletService.mine`. The balance is the ledger cache. Settlement rows are the latest 50, and the UI says that. The balance is not a sum of those rows.
+
+### Files
+
+Created: `schema/dashboardSchema.ts`, `app/api/features/dashboard/dashboardModule.ts`, `app/dashboard/_components/dashboardComp/admin-dashboard.tsx`, `app/(member)/member/member-dashboard.tsx`, `components/date-range-filter.tsx`, `scripts/phase10-check.ts`.
+
+Modified: `lib/madrid-time.ts`, `app/api/features/dashboard/dashboardService.ts`, `app/api/[[...route]]/route.ts`, `app/dashboard/_components/dashboardComp/dashboardOverview.tsx`, `hooks/useDashboard.ts`, `app/(member)/member/page.tsx`, `app/(member)/member/member-ui.tsx`, and this file.
+
+`hooks/useDashboard.ts` now requests `/api/dashboard/admin`. Dashboard queries set `staleTime` to 30 seconds. Other queries keep `staleTime: Infinity`.
+
+### Tests
+
+`pnpm exec tsc --noEmit` exited 0.
+
+`pnpm exec tsx scripts/phase10-check.ts` passed against `http://localhost:3000`.
+
+- Unauthenticated admin and member routes were 401. A reversed range was 400 for an admin.
+- An admin on the member route was 403. A member on the admin route was 403. A role `user` sign-up on the member route was 404, and that user was removed.
+- Dashboard JSON did not contain `loginUsername`, `credentialCiphertext`, or `password`.
+- Accepted performance on the admin dashboard matched `GET /api/work-reports/performance` for the same Madrid day.
+- Rental and remaining availability matched `pg_enum` for `FundKind`. With the Phase 8 enum migration unapplied, those balances are unavailable.
+- A temporary future shift and an in-progress approved shift changed the scheduled count by 2 and the in-progress count by 1. The in-progress shift was not listed as upcoming for the member. Those rows were deleted.
+
+The admin page was opened while signed in, including a 390px-wide viewport. The page width matched the viewport. Today, this week (7–13 Dec 2026), and custom dates rendered. An end date before the start date showed the range error. Rental and remaining showed unavailable. Posted amounts stayed €0.00 while calculated periods showed a count only. Recent activity used existing action names such as `member.create`, `work_report.accept`, and `financial_period.calculate`.
+
+The member home was not signed in through the browser. The member API response and the page component were checked. A browser hydration notice on the admin page was `data-cursor-ref` attributes injected by the browser tool, the same notice recorded in Phase 5.
+
+The check left the member `phase10-dashboard@example.com` because `member.create` wrote an audit row. It did not leave the temporary shifts, Glovo accounts, or schedule week.
+
+### Known limits after Phase 10
+
+- Period post and period void still fail until the two Phase 8 migrations are applied. Rental and remaining fund cards stay unavailable until those enum values exist.
+- Posted snapshot totals stay 0 until a period is actually posted. A calculated period is not posted income.
+- Wallet, fund, settlement, and proxy figures are current ledger values. There is no as-of balance for a past date.
+- Member settlement history is still the latest 50 rows from `walletService.mine`.
+- Expenses are not summarized on the dashboard. They stay on `/dashboard/expenses`.
 
 For every future phase, start a new Cursor Chat, read PROJECT_CONTEXT.md first, inspect the actual source code, and update PROJECT_CONTEXT.md comprehensively before declaring the phase complete.

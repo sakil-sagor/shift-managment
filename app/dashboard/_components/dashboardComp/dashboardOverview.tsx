@@ -1,4 +1,5 @@
 import type { auth } from "@/lib/auth";
+import { AdminDashboard } from "./admin-dashboard";
 
 type DashboardSession = typeof auth.$Infer.Session;
 
@@ -7,7 +8,7 @@ const dashboardOverview = ({
 }: {
   session: DashboardSession;
 }) => {
-  return <div>this is dashboard overview</div>;
+  return <AdminDashboard />;
 };
 
 export default dashboardOverview;

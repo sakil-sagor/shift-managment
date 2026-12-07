@@ -38,7 +38,10 @@ export function MemberHeader({ name }: { name: string }) {
         </div>
         <nav className="flex flex-wrap items-center gap-2">
           <Button variant="ghost" asChild>
-            <Link href="/member">Weeks</Link>
+            <Link href="/member">Home</Link>
+          </Button>
+          <Button variant="ghost" asChild>
+            <Link href="/member#weeks">Weeks</Link>
           </Button>
           <Button variant="ghost" asChild>
             <Link href="/member/assignments">My assignments</Link>
@@ -197,7 +200,7 @@ export function MemberWeek({ id }: { id: string }) {
     <div className="space-y-4">
       <div>
         <Button variant="outline" asChild>
-          <Link href="/member">All weeks</Link>
+          <Link href="/member#weeks">All weeks</Link>
         </Button>
         <h1 className="mt-4 text-2xl font-medium">
           {formatCalendarDate(week.weekStart)} – {formatCalendarDate(week.weekEnd)}

@@ -109,6 +109,37 @@ export function weekDates(weekStart: string): string[] {
   return Array.from({ length: 7 }, (_, index) => addCalendarDays(weekStart, index));
 }
 
+export function madridToday(now: Date = new Date()): string {
+  return formatMadrid(now).date;
+}
+
+export function madridWeekRange(day: string): { from: string; to: string } {
+  const calendar = parseDateOnly(day);
+
+  if (!calendar) {
+    throw new MadridTimeError("invalid", "Enter a valid date.");
+  }
+
+  const weekday = new Date(Date.UTC(calendar.year, calendar.month - 1, calendar.day)).getUTCDay();
+  const daysSinceMonday = weekday === 0 ? 6 : weekday - 1;
+  const from = addCalendarDays(day, -daysSinceMonday);
+
+  return { from, to: addCalendarDays(from, 6) };
+}
+
+export function madridMonthRange(day: string): { from: string; to: string } {
+  const calendar = parseDateOnly(day);
+
+  if (!calendar) {
+    throw new MadridTimeError("invalid", "Enter a valid date.");
+  }
+
+  const from = `${calendar.year}-${pad(calendar.month)}-01`;
+  const lastDay = new Date(Date.UTC(calendar.year, calendar.month, 0)).getUTCDate();
+
+  return { from, to: `${calendar.year}-${pad(calendar.month)}-${pad(lastDay)}` };
+}
+
 export function formatCalendarDate(value: string): string {
   return new Intl.DateTimeFormat("en-GB", {
     day: "2-digit",
