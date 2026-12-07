@@ -15,6 +15,13 @@ import memberShiftModule from "../features/member-shifts/memberShiftModule";
 import proxyWorkerModule from "../features/proxy-workers/proxyWorkerModule";
 import scheduleModule from "../features/schedules/scheduleModule";
 import workReportModule from "../features/work-reports/workReportModule";
+import financialRuleModule from "../features/financial-rules/financialRuleModule";
+import financialPeriodModule from "../features/financial-periods/financialPeriodModule";
+import fundModule, { ledgerModule } from "../features/funds/fundModule";
+import walletModule from "../features/wallets/walletModule";
+import settlementModule from "../features/settlements/settlementModule";
+import proxyPaymentModule, { proxyRateModule } from "../features/proxy-payments/proxyPaymentModule";
+import expenseModule from "../features/expenses/expenseModule";
 import signUploadModule from "../features/sign-upload/signUploadModule";
 import userModule from "../features/users/userModule";
 
@@ -42,6 +49,15 @@ app.route("/shifts", shiftAssignmentRoutes);
 app.route("/member-shifts", memberShiftModule);
 app.route("/proxy-workers", proxyWorkerModule);
 app.route("/work-reports", workReportModule);
+app.route("/financial-rules", financialRuleModule);
+app.route("/financial-periods", financialPeriodModule);
+app.route("/funds", fundModule);
+app.route("/ledger", ledgerModule);
+app.route("/wallets", walletModule);
+app.route("/settlements", settlementModule);
+app.route("/proxy-payments", proxyPaymentModule);
+app.route("/proxy-worker-rates", proxyRateModule);
+app.route("/expenses", expenseModule);
 
 app.route("/sign-upload", signUploadModule);
 

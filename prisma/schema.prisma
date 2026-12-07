@@ -61,18 +61,29 @@ enum FinancialPeriodStatus {
 }
 
 enum FundKind {
+  rental
   reserve
   maintenance
+  remaining
 }
 
 enum LedgerEntryType {
+  rental_allocation
   reserve_allocation
   maintenance_allocation
+  remaining_allocation
+  remaining_distribution_debit
   profit_distribution
   settlement_debit
   settlement_reversal
   expense_debit
   expense_reversal
+  rental_allocation_reversal
+  reserve_allocation_reversal
+  maintenance_allocation_reversal
+  remaining_allocation_reversal
+  remaining_distribution_reversal
+  profit_distribution_reversal
 }
 
 enum SettlementStatus {

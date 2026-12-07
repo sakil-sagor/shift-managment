@@ -1,6 +1,6 @@
 # Project context
 
-Handover for future work on the Glovo Rider Management System. This is the approved direction as of 7 Dec 2026, after the Phase 7 code was written. The Phase 7 migration has not been applied.
+Handover for future work on the Glovo Rider Management System. This is the approved direction as of 7 Dec 2026, after the Phase 8 code was written. The Phase 7 migration is applied. Two Phase 8 migrations are written and not applied.
 
 For every future phase, start a new Cursor Chat, read PROJECT_CONTEXT.md first, inspect the actual source code, and update PROJECT_CONTEXT.md comprehensively before declaring the phase complete.
 
@@ -180,9 +180,9 @@ The shared `components/ui/date-picker.tsx` only shows the current month and disa
 
 ## 9. Database migration status
 
-Do not run `prisma migrate dev`, `prisma migrate deploy`, or `prisma db push` unless a later phase is explicitly approved to change the schema. Phase 7 created a migration file and did not apply it.
+Do not run `prisma migrate dev`, `prisma migrate deploy`, or `prisma db push` unless a later phase is explicitly approved to change the schema. Phase 8 created two migration files and did not apply them.
 
-Applied on the application database, inspected again on 7 Dec 2026 after the Phase 7 code was written:
+Applied on the application database, inspected on 7 Dec 2026 after the Phase 8 code was written:
 
 - `20251201035305_dev` — original Better Auth tables
 - `20261207173000_phase2_rider_schema` — operational schema, including `member_profiles`, `schedule_weeks`, `shifts`, checks, and `shifts_no_account_overlap`
@@ -190,9 +190,14 @@ Applied on the application database, inspected again on 7 Dec 2026 after the Pha
 
 Phase 5 did not create or apply a migration. `prisma validate` reported the schema valid. `shifts_no_account_overlap` was still present after the schedule tests.
 
-Phase 7 added `prisma/migrations/20261207200000_phase7_work_reports/migration.sql` and changed `work_reports` and `work_report_revisions` in `prisma/schema.prisma`. The SQL file is not applied. Phase 7 is not fully verified.
+Phase 7 added `prisma/migrations/20261207200000_phase7_work_reports/migration.sql`. It is applied. `_prisma_migrations` has a finished row for it, started `2026-12-07T19:47:45.994Z`. Live `financialRuleId` is nullable, `reviewNote` exists, and the accepted-update trigger freezes review metadata. `scripts/phase7-gate.ts` passed against that database: submit, edit, resubmit, reject with `reviewNote`, accept, revision history, accepted immutability, fill-once snapshot columns, proxy create, and accepted-only performance.
 
-A read-only catalog check on 7 Dec 2026 found `_prisma_migrations` finished for `20251201035305_dev`, `20261207162541`, and `20261207173000_phase2_rider_schema` only. `20261207200000_phase7_work_reports` is absent. Live `financialRuleId` is still `NOT NULL` on `work_reports` and `work_report_revisions`. `reviewNote` is not a column. `work_reports`, `financial_rules`, and `shifts` each have 0 rows. The live `rider_assert_work_report_rule_account`, `rider_insert_work_report_revision`, and `rider_work_reports_before_update` functions do not mention `reviewNote`. `shifts_no_account_overlap`, `shift_assignments_no_assignee_overlap`, `financial_periods_no_overlap`, and `shift_assignments_one_open` are present. That index is still the partial unique index on `(shiftId, assigneeKey)` where status is `requested` or `approved`.
+Phase 8 added two unapplied files:
+
+- `prisma/migrations/20261207213000_phase8_finance_enums/migration.sql` adds `FundKind` values `rental` and `remaining`, and the ledger entry types for rental and remaining allocations, the remaining-fund distribution debit, and reversals of fund allocations, remaining distribution, and profit distribution.
+- `prisma/migrations/20261207213100_phase8_finance_ledger/migration.sql` replaces `rider_ledger_entries_shape` and `rider_financial_periods_void_reversed`. It does not drop checks, exclusion constraints, or triggers.
+
+PostgreSQL 18 cannot use a new enum value in the same transaction that adds it, so the function replacement is a second migration. `prisma migrate dev --create-only` was not used, because replaying `20261207162541` on a shadow database still drops `shift_assignments_one_open` before Phase 2 creates it. Do not apply either file until a later message explicitly approves `prisma migrate deploy`. Until then, posting a period fails with `Apply the Phase 8 ledger migration before posting rental or remaining funds.`
 
 `prisma migrate dev --create-only` could not create the Phase 7 file. `migrate dev` replays every migration onto an empty shadow database in filename order. `20261207162541` drops `shift_assignments_one_open` before Phase 2 creates it, so the shadow database fails. `prisma migrate diff` from the live database was used instead. Its `DROP INDEX` / `CREATE UNIQUE INDEX` for `shift_assignments_one_open` was removed because that index already matches the schema. Do not reorder or edit the applied migration files.
 
@@ -380,14 +385,14 @@ A browser hydration notice on the schedules page was `data-cursor-ref` attribute
 - Published and closed weeks cannot be corrected. There is no reopen.
 - Ambiguous fall-back times are stored as the earlier Madrid instant. The UI does not ask which occurrence the admin meant.
 - The shift form and the assignment member list each load active records in pages of 100.
-- Work-report application code is in place, but the Phase 7 migration is not applied, so report reads and writes that touch `reviewNote` or a null payout rule fail against the current database. Wallets, proxy rates and payments, financial distribution, and credential reveal are not implemented. An approved assignment that already has a work report cannot be cancelled or reassigned.
+- Work reports, financial rules, periods, wallets, settlements, proxy rates and payments, and expenses are implemented. Posting a period, voiding a posted period, and creating rental or remaining funds fail until the two Phase 8 migrations are deployed. Reserve and maintenance expenses can be posted on the current database. An approved assignment that already has a work report cannot be cancelled or reassigned. A voided period does not release its reports, because `financialPeriodId` is fill-once.
 - Admin home and settings are still placeholders. Fitness and car-rental starter screens remain.
 
 ## 19. Next phase
 
 Do not start the next phase until it is explicitly approved.
 
-Phase 7 is not fully verified. The migration remains unapplied. `prisma/migrations/20261207200000_phase7_work_reports/migration.sql` now freezes `reviewNote`, `reviewedAt`, `reviewedByUserId`, and `submittedAt` on an accepted row. `updatedAt` stays writable, and `createdAt` is outside that freeze. Do not apply that file until a later message explicitly approves `prisma migrate deploy`. After that approval, rerun `scripts/phase7-check.ts` against the migrated database. Do not start Phase 8, wallets, ledger entries, settlements, proxy pay, or credential reveal until that is approved.
+Phase 7 is applied and `scripts/phase7-gate.ts` passed. Phase 8 is implemented in application code. Do not apply `20261207213000_phase8_finance_enums` or `20261207213100_phase8_finance_ledger` until a later message explicitly approves `prisma migrate deploy`. Do not start Phase 9.
 
 Credential reveal, if approved later, must check the approved assignment, audit the reveal without the secret, and must not return credentials from ordinary list or detail responses. Proxy assignments do not qualify. `GLOVO_CREDENTIAL_KEY` is still unset.
 
@@ -396,17 +401,14 @@ The member home is `app/(member)/member`. Do not put it inside `app/dashboard`.
 Still do not implement, until their own phases:
 
 - Glovo credential reveal
-- Applying the Phase 7 migration and the report scenarios that need it
-- Wallets, payout rules, and settlements
-- Proxy worker rates and payments
-- Financial distribution
+- Applying the Phase 8 ledger migrations
 - Performance leaderboard
 - Audit log viewer
 - Admin overview dashboard
 
 ## 20. Phase 7
 
-Phase 7 adds work reports and performance, and it removes overnight shift creation. The migration is written and not applied. Do not seed financial rules.
+Phase 7 adds work reports and performance, and it removes overnight shift creation. The migration was applied after this section was first written. `scripts/phase7-gate.ts` passed on 7 Dec 2026. The historical notes below describe the implementation. Do not seed financial rules from Phase 7; Phase 8 creates rule versions through the admin API.
 
 ### Same-day shifts
 
@@ -500,10 +502,89 @@ These have not been executed. They need the Phase 7 migration on the database:
 
 ### Known limits after Phase 7
 
-- Phase 7 is not fully verified. The migration remains unapplied.
-- Report list, detail, create, edit, accept, and reject cannot succeed until the migration is applied.
-- `prisma migrate dev --create-only` cannot replay the existing migration history on a shadow database. Apply later with `prisma migrate deploy` only after explicit approval.
+- The Phase 7 migration is applied and `scripts/phase7-gate.ts` passed. The older `scripts/phase7-check.ts` still treats a failed report insert as success. Use the gate script.
+- `prisma migrate dev --create-only` cannot replay the existing migration history on a shadow database.
 - Overnight shifts can no longer be created through the schedule API. A row inserted outside that API still cannot be requested or assigned.
-- Accepted-report fill-once fields are for Phase 8. This phase does not calculate allocations.
+- Accepted-report fill-once fields are written by Phase 8 during period calculation, not at accept time.
+
+## 21. Phase 8
+
+Phase 8 adds financial rules, periods, fund and wallet balances, settlements, proxy pay, and expenses. Fitness and car rental were not changed. No migration was applied.
+
+### Formulas
+
+Money is integer EUR cents. Shares are basis points. For gross `G` and shares `r`, `s`, `m`:
+
+- rental = `floor(G * r / 10000)`
+- reserve = `floor(G * s / 10000)`
+- maintenance = `floor(G * m / 10000)`
+- remaining = `G - rental - reserve - maintenance`
+
+The remainder stays on remaining, so the four columns sum to gross. `lib/finance-money.ts` uses `BigInt`. A one-cent gross with a 25/7/5/63 split becomes `0 + 0 + 0 + 1`.
+
+Equal and custom member shares use the largest remainder. Ties go to the smaller member id. Hours use accepted minutes as the weight and leave `shareBps` null. Custom amounts must sum exactly to the distributable pool, and the server derives basis points that sum to 10000. Proxy pay is `floor(hourlyRateCents * minutesWorked / 60)`.
+
+### Rules and periods
+
+`financial_rules` stay append-only. The admin creates a new version. The applicable version is the latest `effectiveFrom` at or before the report's `actualStartsAt` for that Glovo account. A later version does not rewrite a stored snapshot.
+
+A period uses inclusive Madrid dates and is stored as a half-open `[start midnight, day after end midnight)` range. Calculate accepts only `accepted` reports in that window. Submitted or rejected reports block calculation. Null gross blocks it. Active members with an included report share the remaining cents from their own reports. Inactive members and proxy reports are snapshotted, and their remaining stays in the remaining fund after posting. They do not get a wallet credit.
+
+Calculate fills a null snapshot once, inserts distribution rows while the period is `open`, then sets `calculated`. Reopen returns a calculated period to `open` so the distribution can be replaced. The report snapshot is not rewritten. Post writes the ledger and sets `posted`. Void reverses remaining-fund debits and profit credits first, then fund allocation credits, then sets `voided`. Void does not clear `financialPeriodId`, so those reports cannot move to another period.
+
+### Ledger
+
+Each Glovo account has four funds: `rental`, `reserve`, `maintenance`, and `remaining`. A non-zero component credits that fund. A member share then debits the remaining fund and credits the member wallet. Zero amounts are stored on the report and omitted from the ledger because `amountCents <> 0`. Idempotency keys are `{kind}:{workReportId}`, `remaining-debit:{allocationId}`, `profit:{allocationId}`, `settlement:{id}`, `expense:{id}`, and `reversal:{entryId}`.
+
+The current database does not yet have the rental and remaining enum values or the new reversal types. Post and void of a posted period fail until both Phase 8 migrations are deployed. Settlement debit, settlement reversal, expense debit, and expense reversal already work. There is no free-form wallet adjustment. Wallet and fund balances change only through the existing ledger cache trigger.
+
+### Endpoints
+
+Admin writes use `requiresAdmin` and a second admin check in the service. Member reads are only `/api/wallets/mine` and `/api/settlements/mine`.
+
+| Method | Path | Behavior |
+|---|---|---|
+| GET, POST | `/api/financial-rules` | List and create a rule version. |
+| GET, POST | `/api/financial-periods` | List and create a period. |
+| GET | `/api/financial-periods/:id` | Period, reports, allocations, reconciliation. |
+| POST | `/api/financial-periods/:id/calculate` | Fill snapshots and draft distribution. |
+| POST | `/api/financial-periods/:id/reopen` | Calculated period back to open. |
+| POST | `/api/financial-periods/:id/post` | Ledger post. Blocked until the Phase 8 migrations are deployed. |
+| POST | `/api/financial-periods/:id/void` | Reverse posted entries. Blocked until those migrations are deployed. |
+| GET | `/api/funds` | Fund balances. |
+| GET | `/api/ledger` | Ledger rows. Filters: account, period, wallet. |
+| GET | `/api/wallets` | Admin member balances. |
+| GET | `/api/wallets/mine` | Signed-in member only. Admin is 403. |
+| GET, POST | `/api/settlements` | Admin list and create. |
+| GET | `/api/settlements/mine` | Signed-in member only. |
+| POST | `/api/settlements/:id/post` | Debit the wallet if the locked balance covers it. |
+| POST | `/api/settlements/:id/void` | Reverse a posted debit, or cancel a pending row. |
+| GET, POST | `/api/proxy-worker-rates` | Append-only rate history. |
+| GET, POST | `/api/proxy-payments` | List and calculate one payment per accepted proxy report. |
+| GET | `/api/proxy-payments/outstanding` | Pending count and amount. |
+| POST | `/api/proxy-payments/:id/pay` | Mark paid. |
+| POST | `/api/proxy-payments/:id/void` | Void unless an expense is linked. |
+| GET | `/api/proxy-payments/:id/events` | Payment event history. |
+| GET, POST | `/api/expenses` | Account expenses. An optional fund posts `expense_debit`. |
+| POST | `/api/expenses/:id/reverse` | `expense_reversal`. Does not change report gross. |
+
+Admin pages: `/dashboard/financial-rules`, `/dashboard/financial-periods`, `/dashboard/financial-periods/[id]`, `/dashboard/funds`, `/dashboard/wallets`, `/dashboard/settlements`, `/dashboard/proxy-payments`, `/dashboard/expenses`.
+
+### Tests
+
+`pnpm exec tsx scripts/phase7-gate.ts` passed. The expected immutability errors were raised by the database.
+
+`pnpm exec tsx scripts/phase8-check.ts` passed. It checked basis-point totals, integer remainder, per-account rule selection, a later rule not rewriting October reports, equal, hours, and custom distribution, inactive members left out, period overlap, duplicate calculation without rewriting the snapshot, ledger append-only, settlement overpay, one of two concurrent 600-cent settlements against a 600-cent balance, expense debit and reversal without changing gross, proxy rate history, and a duplicate proxy payment. Period post returned 409, `Apply the Phase 8 ledger migration before posting rental or remaining funds.`
+
+The admin financial pages were opened while signed in, including a 390px-wide viewport. Creating a rule version from `/dashboard/financial-rules` stored version 3. Posting a calculated period from the detail page showed the migration message. `/dashboard/funds`, `/dashboard/wallets`, `/dashboard/settlements`, `/dashboard/expenses`, and `/dashboard/proxy-payments` rendered.
+
+### Known limits after Phase 8
+
+- The two Phase 8 migrations are not applied. Rental funds, remaining funds, period post, and period void do not work on the live database yet.
+- A voided period cannot release its accepted reports for a replacement period.
+- Financial rules cannot be edited or deactivated in place. A new version is the only change.
+- There is no generic wallet adjustment. Corrections are settlement void, expense reversal, or, after the migrations, period void.
+- If a member has already withdrawn a distribution, voiding that period fails because the wallet cannot go negative. Void the settlement first.
+- `scripts/phase7-check.ts` is still the pre-migration check. It is not the Phase 7 gate.
 
 For every future phase, start a new Cursor Chat, read PROJECT_CONTEXT.md first, inspect the actual source code, and update PROJECT_CONTEXT.md comprehensively before declaring the phase complete.

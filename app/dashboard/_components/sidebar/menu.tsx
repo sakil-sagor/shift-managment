@@ -2,11 +2,16 @@ import {
   Bike,
   CalendarDays,
   ClipboardList,
+  HandCoins,
   HardHat,
   Home,
   IdCard,
+  Landmark,
   LayoutGrid,
+  Receipt,
+  Scale,
   UsersRound,
+  Wallet,
 } from "lucide-react";
 import MenuItem from "./menu-item";
 
@@ -51,6 +56,41 @@ const SidebarMenu = () => {
       title: "Work reports",
       icon: <ClipboardList className="icon" />,
       url: "/dashboard/work-reports",
+    },
+    {
+      title: "Financial rules",
+      icon: <Scale className="icon" />,
+      url: "/dashboard/financial-rules",
+    },
+    {
+      title: "Financial periods",
+      icon: <Landmark className="icon" />,
+      url: "/dashboard/financial-periods",
+    },
+    {
+      title: "Funds",
+      icon: <Landmark className="icon" />,
+      url: "/dashboard/funds",
+    },
+    {
+      title: "Wallets",
+      icon: <Wallet className="icon" />,
+      url: "/dashboard/wallets",
+    },
+    {
+      title: "Settlements",
+      icon: <HandCoins className="icon" />,
+      url: "/dashboard/settlements",
+    },
+    {
+      title: "Proxy payments",
+      icon: <HardHat className="icon" />,
+      url: "/dashboard/proxy-payments",
+    },
+    {
+      title: "Expenses",
+      icon: <Receipt className="icon" />,
+      url: "/dashboard/expenses",
     },
   ];
 
