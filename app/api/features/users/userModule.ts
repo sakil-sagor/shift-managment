@@ -1,4 +1,5 @@
 import { paginationQuerySchema } from "@/schema/paginationSchema";
+import { requiresAdmin, requiresAuth } from "@api/lib/authHandler";
 import { validateInput } from "@api/lib/validateInput";
 import { Hono } from "hono";
 import { object, string } from "yup";
@@ -11,14 +12,10 @@ const app = new Hono();
   @access   private
   @desc     Get all users
 */
-app.get("/", async (c) => {
+app.get("/", requiresAdmin, async (c) => {
   const validatedQuery = await validateInput({
     type: "query",
-    schema:
-      paginationQuerySchema &&
-      object({
-        search: string().optional(),
-      }),
+    schema: paginationQuerySchema,
     data: c.req.query(),
   });
 
@@ -31,7 +28,7 @@ app.get("/", async (c) => {
   @access   private
   @desc     Get user suggestions for search
 */
-app.get("/suggestions", async (c) => {
+app.get("/suggestions", requiresAdmin, async (c) => {
   const validatedQuery = await validateInput({
     type: "query",
     schema: object({
@@ -50,7 +47,7 @@ app.get("/suggestions", async (c) => {
   @access   private
   @desc     Get current user profile
 */
-app.get("/me", async (c) => {
+app.get("/me", requiresAuth, async (c) => {
   const result = await userService.getCurrentUser();
   return c.json(result);
 });
@@ -60,7 +57,7 @@ app.get("/me", async (c) => {
   @access   private
   @desc     Update current user profile
 */
-app.put("/me", async (c) => {
+app.put("/me", requiresAuth, async (c) => {
   const body = await c.req.json();
   const result = await userService.updateCurrentUser(body);
   return c.json(result);
@@ -87,7 +84,7 @@ app.put("/me", async (c) => {
   @access   private
   @desc     Get user by id
 */
-app.get("/:id", async (c) => {
+app.get("/:id", requiresAdmin, async (c) => {
   const validatedParam = await validateInput({
     type: "param",
     schema: object({

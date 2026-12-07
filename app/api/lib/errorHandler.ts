@@ -50,11 +50,11 @@ export const errorHandler: ErrorHandler = (err, c) => {
     );
   }
 
-  // Other Exception
+  console.error(err);
+
   return c.json(
     {
-      message: err.message,
-      stack: err.stack,
+      message: isProduction ? "Internal server error" : err.message,
     },
     500,
   );

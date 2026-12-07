@@ -1,5 +1,19 @@
 import { NextRequest, NextResponse } from "next/server";
 
+type PlacePrediction = {
+  place_id?: string;
+  description?: string;
+  types?: string[];
+  structured_formatting?: {
+    main_text?: string;
+  };
+};
+
+type PlacesAutocompleteResponse = {
+  status?: string;
+  predictions?: PlacePrediction[];
+};
+
 export async function GET(request: NextRequest) {
   try {
     const { searchParams } = new URL(request.url);
@@ -12,23 +26,26 @@ export async function GET(request: NextRequest) {
       );
     }
 
-    // Use the provided Google Maps API key
-    const apiKey = "AIzaSyC8Rj8qqv9kn2FGTtALwhwpe_GPmhJfP8s";
+    const apiKey = process.env.NEXT_PUBLIC_GOOGLE_MAPS_API_KEY;
+    if (!apiKey) {
+      return NextResponse.json(
+        { error: "Places is not configured" },
+        { status: 500 },
+      );
+    }
 
-    // Google Places Autocomplete API
     const url = `https://maps.googleapis.com/maps/api/place/autocomplete/json?input=${encodeURIComponent(input)}&key=${apiKey}&types=establishment|geocode&components=country:us&region=us`;
 
     const response = await fetch(url);
-    const data = await response.json();
+    const data = (await response.json()) as PlacesAutocompleteResponse;
 
     if (data.status !== "OK" && data.status !== "ZERO_RESULTS") {
-      console.error("Google Places API error:", data);
+      console.error("Google Places API error:", data.status);
       return NextResponse.json({ error: "Places API error" }, { status: 500 });
     }
 
-    // Transform the response to match our interface
     const predictions =
-      data.predictions?.map((prediction: any) => ({
+      data.predictions?.map((prediction) => ({
         place_id: prediction.place_id,
         description: prediction.description,
         formatted_address:

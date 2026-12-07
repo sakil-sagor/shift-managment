@@ -38,7 +38,7 @@ export const QueryProvider = ({
             // Equivalent to SWR's revalidateOnReconnect: true
             refetchOnReconnect: true,
             // Keep previous data while fetching new data (like SWR's keepPreviousData)
-            placeholderData: (previousData) => previousData,
+            placeholderData: (previousData: unknown) => previousData,
             retry: 1,
           },
           mutations: {

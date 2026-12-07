@@ -1,4 +1,4 @@
-import { InferType, object, string, boolean, mixed } from "yup";
+import { InferType, object, string, boolean, mixed, number } from "yup";
 
 // User Schema
 export const userSchema = object({
@@ -9,6 +9,7 @@ export const userSchema = object({
   image: string().nullable(),
   banned: boolean().nullable(),
   role: string().nullable().oneOf(["admin", "user"]),
+  totalPoints: number().optional(),
   banReason: string().nullable(),
   banExpires: mixed().nullable(),
   createdAt: mixed(),

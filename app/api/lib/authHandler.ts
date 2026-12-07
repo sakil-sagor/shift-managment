@@ -10,3 +10,17 @@ export const requiresAuth = async (c: Context, next: Next) => {
 
   return next();
 };
+
+export const requiresAdmin = async (c: Context, next: Next) => {
+  const session = await getSession();
+
+  if (!session) {
+    return c.json({ message: "Unauthorized" }, 401);
+  }
+
+  if (session.user.role !== "admin") {
+    return c.json({ message: "Forbidden" }, 403);
+  }
+
+  return next();
+};

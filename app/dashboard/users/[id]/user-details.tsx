@@ -8,6 +8,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { formatDate } from "@/lib/date-format";
+import { User } from "@/schema/userSchema";
 import {
   ArrowLeft,
   Check,
@@ -21,7 +22,7 @@ import { useQuery } from "@tanstack/react-query";
 // UserDetails component
 const UserDetails = ({ id }: { id: string }) => {
   const router = useRouter();
-  const { data, isPending: isLoading } = useQuery({
+  const { data, isPending: isLoading } = useQuery<User>({
     queryKey: [`/api/users/${id}`],
   });
 
