@@ -5,6 +5,7 @@ import { logger } from "hono/logger";
 import { secureHeaders } from "hono/secure-headers";
 import { handle } from "hono/vercel";
 import authModule from "../features/auth/authModule";
+import glovoAccountModule from "../features/glovo-accounts/glovoAccountModule";
 import signUploadModule from "../features/sign-upload/signUploadModule";
 import userModule from "../features/users/userModule";
 
@@ -23,6 +24,7 @@ app.use(cors());
 // Routes
 app.route("/auth", authModule);
 app.route("/users", userModule);
+app.route("/glovo-accounts", glovoAccountModule);
 
 app.route("/sign-upload", signUploadModule);
 

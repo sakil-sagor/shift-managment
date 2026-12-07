@@ -1,4 +1,4 @@
-import { Home, LayoutGrid, UsersRound } from "lucide-react";
+import { Bike, Home, LayoutGrid, UsersRound } from "lucide-react";
 import MenuItem from "./menu-item";
 
 const SidebarMenu = () => {
@@ -17,6 +17,11 @@ const SidebarMenu = () => {
       title: "Users",
       icon: <UsersRound className="icon" />,
       url: "/dashboard/users",
+    },
+    {
+      title: "Glovo accounts",
+      icon: <Bike className="icon" />,
+      url: "/dashboard/glovo-accounts",
     },
   ];
 

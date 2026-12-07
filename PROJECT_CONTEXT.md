@@ -106,9 +106,9 @@ Current `next.config.ts` again sets `typescript.ignoreBuildErrors` and `eslint.i
 
 Do them in order. Each phase needs approval before code or a migration.
 
-1. **Schema.** Done in Phase 2. The client is generated. Money was not seeded. The migration file exists and has not been applied to the application database.
+1. **Schema.** Done in Phase 2. The client is generated. Money was not seeded. The migration file is `20261207173000_phase2_rider_schema`. At the end of Phase 3 the application database already contained `glovo_accounts` and `audit_logs`. Phase 3 did not run a migration.
 2. **Members.** Profile API and admin member table. Role `member`. Confirm admins still reach `/dashboard` and members do not.
-3. **Glovo accounts.** Admin CRUD for identity and ciphertext. Reveal is a separate authenticated endpoint, only for the member with the approved assignment. Do not return secrets from list APIs.
+3. **Glovo accounts.** Admin CRUD for identity and ciphertext is done. Reveal is still a separate authenticated endpoint, only for the member with the approved assignment. Do not return secrets from list APIs.
 4. **Weeks and shifts.** Draft, publish, close. Members see published weeks only.
 5. **Assignments.** Request and review, with the row lock and exclusion constraint.
 6. **Work reports and performance.** Submit, accept, reject. Stats read accepted reports.
@@ -119,11 +119,13 @@ Do them in order. Each phase needs approval before code or a migration.
 
 ## 10. Status
 
-Phase 1 is complete. Phase 2 added the operational schema and migration file. It did not apply that migration to the application database, seed money, or change authentication. Admin home and settings are still placeholders. Member dashboard, scheduling, money, proxy workers, and audit behavior do not exist yet.
+Phase 1 is complete. Phase 2 added the operational schema and migration file. It did not seed money or change authentication. Admin home and settings are still placeholders.
 
-Do not start Phase 3 until it is explicitly approved. Applying `20261207173000_phase2_rider_schema` to the application database also needs explicit approval.
+Phase 3 adds admin Glovo account management. Routes live under `/api/glovo-accounts` and the page is `/dashboard/glovo-accounts`. Passwords are encrypted with AES-256-GCM before storage. The key is `GLOVO_CREDENTIAL_KEY`, a base64 value that must decode to 32 bytes. It is blank in `.env.example` and must not be committed. List and detail responses omit `credentialCiphertext`. There is no member reveal endpoint. Account writes append `audit_logs` rows for create, metadata update, credential update, activate, and deactivate. Those rows do not contain passwords or ciphertext.
 
-Last verified in Phase 2: `pnpm exec prisma validate`, `pnpm exec prisma generate`, and `pnpm exec tsc --noEmit` exited 0. `next.config.ts` still ignores TypeScript and ESLint errors during build. Run `tsc --noEmit` before trusting a production build.
+Member dashboard, scheduling, money, proxy workers, and an audit viewer do not exist yet. Do not start Phase 4 until it is explicitly approved.
+
+`glovo_accounts` and `audit_logs` were present in the application database at the end of Phase 3, and both tables were empty. This phase did not run a migration. `GLOVO_CREDENTIAL_KEY` was unset, so credential writes fail before insert. `pnpm exec tsc --noEmit` exited 0. ESLint could not start because `typescript-eslint` does not support the installed TypeScript 7. `next.config.ts` still ignores TypeScript and ESLint errors during build. Run `tsc --noEmit` before trusting a production build.
 
 ## 11. Phase 2 schema
 
@@ -135,6 +137,6 @@ Money is integer EUR cents. Rule shares are basis points and must sum to 10,000.
 
 Migration: `prisma/migrations/20261207173000_phase2_rider_schema/migration.sql`. It starts with `BEGIN` and ends with `COMMIT`. Custom SQL adds `btree_gist`, NULL-safe checks, three exclusion constraints (`shifts_no_account_overlap`, `shift_assignments_no_assignee_overlap`, `financial_periods_no_overlap`), copy and immutability triggers, the ledger balance cache, and an audit guard that rejects credential material. The assignee exclusion covers `requested` and `approved`.
 
-The migration was applied and rolled back on a scratch database only. A forced error before `COMMIT` left the new tables absent. The application database was checked before and after and does not contain `glovo_accounts`.
+Phase 2 applied this migration on a scratch database and rolled it back. A later check, during Phase 3, found `glovo_accounts` and `audit_logs` already present in the application database. Both tables were empty. Phase 3 did not migrate.
 
-Later `migrate dev` runs can emit `DROP` statements for these custom constraints and triggers. Create those migrations with `--create-only` and remove those drops before apply. `GLOVO_CREDENTIAL_KEY` is not set in this phase and must not be committed.
+Later `migrate dev` runs can emit `DROP` statements for these custom constraints and triggers. Create those migrations with `--create-only` and remove those drops before apply. `GLOVO_CREDENTIAL_KEY` is not set and must not be committed.
