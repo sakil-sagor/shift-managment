@@ -1,4 +1,4 @@
-import { Bike, Home, IdCard, LayoutGrid, UsersRound } from "lucide-react";
+import { Bike, CalendarDays, Home, IdCard, LayoutGrid, UsersRound } from "lucide-react";
 import MenuItem from "./menu-item";
 
 const SidebarMenu = () => {
@@ -27,6 +27,11 @@ const SidebarMenu = () => {
       title: "Glovo accounts",
       icon: <Bike className="icon" />,
       url: "/dashboard/glovo-accounts",
+    },
+    {
+      title: "Schedules",
+      icon: <CalendarDays className="icon" />,
+      url: "/dashboard/schedules",
     },
   ];
 

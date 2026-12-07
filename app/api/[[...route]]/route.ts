@@ -7,6 +7,7 @@ import { handle } from "hono/vercel";
 import authModule from "../features/auth/authModule";
 import glovoAccountModule from "../features/glovo-accounts/glovoAccountModule";
 import memberModule from "../features/members/memberModule";
+import scheduleModule from "../features/schedules/scheduleModule";
 import signUploadModule from "../features/sign-upload/signUploadModule";
 import userModule from "../features/users/userModule";
 
@@ -27,6 +28,7 @@ app.route("/auth", authModule);
 app.route("/users", userModule);
 app.route("/glovo-accounts", glovoAccountModule);
 app.route("/members", memberModule);
+app.route("/schedules", scheduleModule);
 
 app.route("/sign-upload", signUploadModule);
 

@@ -7,9 +7,9 @@ import { getSession } from "@/lib/auth";
 import prisma from "@/lib/prisma";
 import { Prisma } from "@/prisma/generated/client";
 import type { GlovoAccountStatus } from "@/prisma/generated/enums";
-import type { PaginationQuery } from "@/schema/paginationSchema";
 import type {
   CreateGlovoAccountInput,
+  GlovoAccountListQuery,
   GlovoAccountStatusInput,
   UpdateGlovoAccountInput,
 } from "@/schema/glovoAccountSchema";
@@ -85,15 +85,21 @@ async function requireActorId(): Promise<string> {
 }
 
 function listWhere(
-  search: string | undefined,
+  query: GlovoAccountListQuery,
 ): Prisma.glovo_accountsWhereInput {
-  const term = search?.trim();
+  const term = query.search?.trim();
+  const status =
+    query.status === "active" || query.status === "inactive"
+      ? query.status
+      : undefined;
+  const statusFilter = status ? { status } : {};
 
   if (!term) {
-    return {};
+    return statusFilter;
   }
 
   return {
+    ...statusFilter,
     OR: [
       { label: { contains: term, mode: "insensitive" } },
       { externalCourierId: { contains: term, mode: "insensitive" } },
@@ -202,9 +208,9 @@ async function writeAudit(
 }
 
 export const glovoAccountService = {
-  getAccounts: async (query: PaginationQuery) => {
+  getAccounts: async (query: GlovoAccountListQuery) => {
     const { skip, take, page, limit } = getPaginationQuery(query);
-    const where = listWhere(query.search);
+    const where = listWhere(query);
 
     const [data, total] = await prisma.$transaction([
       prisma.glovo_accounts.findMany({

@@ -1,16 +1,16 @@
 import { requiresAdmin } from "@api/lib/authHandler";
 import { validateInput } from "@api/lib/validateInput";
-import { paginationQuerySchema } from "@/schema/paginationSchema";
 import {
   createGlovoAccountSchema,
   glovoAccountIdSchema,
+  glovoAccountListQuerySchema,
   glovoAccountStatusSchema,
   updateGlovoAccountSchema,
   type CreateGlovoAccountInput,
+  type GlovoAccountListQuery,
   type GlovoAccountStatusInput,
   type UpdateGlovoAccountInput,
 } from "@/schema/glovoAccountSchema";
-import type { PaginationQuery } from "@/schema/paginationSchema";
 import { Hono } from "hono";
 import { glovoAccountService } from "./glovoAccountService";
 
@@ -24,9 +24,9 @@ const app = new Hono();
 app.get("/", requiresAdmin, async (c) => {
   const validatedQuery = (await validateInput({
     type: "query",
-    schema: paginationQuerySchema,
+    schema: glovoAccountListQuerySchema,
     data: c.req.query(),
-  })) as PaginationQuery;
+  })) as GlovoAccountListQuery;
 
   const result = await glovoAccountService.getAccounts(validatedQuery);
   return c.json(result);

@@ -1,4 +1,5 @@
 import { InferType, object, string } from "yup";
+import { paginationQuerySchema } from "@/schema/paginationSchema";
 
 const labelSchema = string()
   .trim()
@@ -45,6 +46,23 @@ export const glovoAccountStatusSchema = object({
 export const glovoAccountIdSchema = object({
   id: string().trim().min(1, "Account id is required").required(),
 });
+
+export const glovoAccountListQuerySchema = paginationQuerySchema.shape({
+  status: string()
+    .transform((value: unknown) => {
+      if (typeof value !== "string" || value.trim() === "") {
+        return undefined;
+      }
+
+      return value.trim();
+    })
+    .oneOf(["active", "inactive"], "Status must be active or inactive")
+    .optional(),
+});
+
+export type GlovoAccountListQuery = InferType<
+  typeof glovoAccountListQuerySchema
+>;
 
 const glovoAccountFormFields = {
   label: labelSchema.required("Label is required"),
