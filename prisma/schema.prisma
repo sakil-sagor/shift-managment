@@ -1,34 +1,126 @@
-// This is your Prisma schema file,
-// learn more about it in the docs: https://pris.ly/d/prisma-schema
-
-// Looking for ways to speed up your queries, or scale easily with your serverless or edge functions?
-// Try Prisma Accelerate: https://pris.ly/cli/accelerate-init
-
 generator client {
-  provider = "prisma-client"
-  // previewFeatures = ["relationJoins"]
-  output   = "generated"
+  provider        = "prisma-client"
+  output          = "generated"
+  previewFeatures = ["partialIndexes"]
 }
 
 datasource db {
   provider = "postgresql"
-  // url      = env("DATABASE_URL")
+}
+
+enum MemberStatus {
+  active
+  inactive
+}
+
+enum GlovoAccountStatus {
+  active
+  inactive
+}
+
+enum ProxyWorkerStatus {
+  active
+  inactive
+}
+
+enum ScheduleWeekStatus {
+  draft
+  published
+  closed
+}
+
+enum ShiftStatus {
+  scheduled
+  cancelled
+}
+
+enum AssignmentStatus {
+  requested
+  approved
+  rejected
+  cancelled
+}
+
+enum WorkReportStatus {
+  submitted
+  accepted
+  rejected
+}
+
+enum DistributionMethod {
+  equal
+  hours
+  custom
+}
+
+enum FinancialPeriodStatus {
+  open
+  calculated
+  posted
+  voided
+}
+
+enum FundKind {
+  reserve
+  maintenance
+}
+
+enum LedgerEntryType {
+  reserve_allocation
+  maintenance_allocation
+  profit_distribution
+  settlement_debit
+  settlement_reversal
+  expense_debit
+  expense_reversal
+}
+
+enum SettlementStatus {
+  pending
+  posted
+  voided
+}
+
+enum SettlementMethod {
+  cash
+  bank
+  transfer
+  other
+}
+
+enum ProxyPaymentStatus {
+  pending
+  paid
+  voided
 }
 
 model users {
-  id            String     @id @default(ulid())
-  email         String     @unique
-  name          String
-  emailVerified Boolean
-  image         String?
-  role          String?
-  banned        Boolean?
-  banReason     String?
-  banExpires    Int?
-  createdAt     DateTime
-  updatedAt     DateTime
-  sessions      sessions[]
-  accounts      accounts[]
+  id                        String                  @id @default(ulid())
+  email                     String                  @unique
+  name                      String
+  emailVerified             Boolean
+  image                     String?
+  role                      String?
+  banned                    Boolean?
+  banReason                 String?
+  banExpires                Int?
+  createdAt                 DateTime
+  updatedAt                 DateTime
+  sessions                  sessions[]
+  accounts                  accounts[]
+  memberProfile             member_profiles?        @relation("MemberProfileOwner")
+  proxyWorkerLink           proxy_workers?          @relation("ProxyWorkerUser")
+  scheduleWeeksCreated      schedule_weeks[]        @relation("ScheduleWeekCreator")
+  assignmentsReviewed       shift_assignments[]     @relation("AssignmentReviewer")
+  workReportsReviewed       work_reports[]          @relation("WorkReportReviewer")
+  workReportRevisionsEdited work_report_revisions[] @relation("WorkReportRevisionEditor")
+  financialRulesCreated     financial_rules[]       @relation("FinancialRuleCreator")
+  financialPeriodsCreated   financial_periods[]     @relation("FinancialPeriodCreator")
+  proxyRatesCreated         proxy_worker_rates[]    @relation("ProxyRateCreator")
+  proxyPaymentEvents        proxy_payment_events[]  @relation("ProxyPaymentEventActor")
+  settlementsCreated        payment_settlements[]   @relation("SettlementCreator")
+  expensesCreated           expenses[]              @relation("ExpenseCreator")
+  auditLogs                 audit_logs[]            @relation("AuditActor")
 }
 
 model sessions {
@@ -74,4 +166,437 @@ model verifications {
   updatedAt  DateTime?
 
   @@index([identifier])
+}
+
+model glovo_accounts {
+  id                   String              @id @default(ulid())
+  label                String
+  externalCourierId    String?             @unique
+  loginUsername        String?             @unique
+  credentialCiphertext String?             @db.Text
+  credentialUpdatedAt  DateTime?           @db.Timestamptz(3)
+  status               GlovoAccountStatus  @default(active)
+  notes                String?
+  createdAt            DateTime            @default(now()) @db.Timestamptz(3)
+  updatedAt            DateTime            @updatedAt @db.Timestamptz(3)
+  shifts               shifts[]
+  shiftAssignments     shift_assignments[]
+  financialRules       financial_rules[]
+  fundAccounts         fund_accounts[]
+  financialPeriods     financial_periods[]
+  expenses             expenses[]
+
+  @@index([status])
+}
+
+model financial_rules {
+  id                  String                  @id @default(ulid())
+  glovoAccountId      String
+  glovoAccount        glovo_accounts          @relation(fields: [glovoAccountId], references: [id], onDelete: Restrict)
+  version             Int
+  name                String
+  rentalShareBps      Int
+  reserveShareBps     Int
+  maintenanceShareBps Int
+  remainingShareBps   Int
+  effectiveFrom       DateTime                @db.Timestamptz(3)
+  createdByUserId     String
+  createdBy           users                   @relation("FinancialRuleCreator", fields: [createdByUserId], references: [id], onDelete: Restrict)
+  createdAt           DateTime                @default(now()) @db.Timestamptz(3)
+  workReports         work_reports[]
+  workReportRevisions work_report_revisions[]
+
+  @@unique([glovoAccountId, version])
+  @@unique([glovoAccountId, effectiveFrom])
+  @@index([createdByUserId])
+}
+
+model member_profiles {
+  id                      String                               @id @default(ulid())
+  userId                  String                               @unique
+  user                    users                                @relation("MemberProfileOwner", fields: [userId], references: [id], onDelete: Restrict)
+  phone                   String?
+  status                  MemberStatus                         @default(active)
+  notes                   String?
+  createdAt               DateTime                             @default(now()) @db.Timestamptz(3)
+  updatedAt               DateTime                             @updatedAt @db.Timestamptz(3)
+  wallet                  wallets?
+  shiftAssignments        shift_assignments[]
+  distributionAllocations financial_distribution_allocations[]
+
+  @@index([status])
+}
+
+model proxy_workers {
+  id               String               @id @default(ulid())
+  displayName      String
+  phone            String?
+  notes            String?
+  status           ProxyWorkerStatus    @default(active)
+  userId           String?              @unique
+  user             users?               @relation("ProxyWorkerUser", fields: [userId], references: [id], onDelete: Restrict)
+  createdAt        DateTime             @default(now()) @db.Timestamptz(3)
+  updatedAt        DateTime             @updatedAt @db.Timestamptz(3)
+  rates            proxy_worker_rates[]
+  shiftAssignments shift_assignments[]
+  payments         proxy_payments[]
+
+  @@index([status])
+}
+
+model proxy_worker_rates {
+  id              String        @id @default(ulid())
+  proxyWorkerId   String
+  proxyWorker     proxy_workers @relation(fields: [proxyWorkerId], references: [id], onDelete: Restrict)
+  hourlyRateCents Int
+  effectiveFrom   DateTime      @db.Timestamptz(3)
+  createdByUserId String
+  createdBy       users         @relation("ProxyRateCreator", fields: [createdByUserId], references: [id], onDelete: Restrict)
+  createdAt       DateTime      @default(now()) @db.Timestamptz(3)
+
+  @@unique([proxyWorkerId, effectiveFrom])
+  @@index([createdByUserId])
+}
+
+model schedule_weeks {
+  id              String             @id @default(ulid())
+  weekStart       DateTime           @unique @db.Date
+  status          ScheduleWeekStatus @default(draft)
+  publishedAt     DateTime?          @db.Timestamptz(3)
+  closedAt        DateTime?          @db.Timestamptz(3)
+  createdByUserId String
+  createdBy       users              @relation("ScheduleWeekCreator", fields: [createdByUserId], references: [id], onDelete: Restrict)
+  createdAt       DateTime           @default(now()) @db.Timestamptz(3)
+  updatedAt       DateTime           @updatedAt @db.Timestamptz(3)
+  shifts          shifts[]
+
+  @@index([status, weekStart])
+  @@index([createdByUserId])
+}
+
+model shifts {
+  id             String              @id @default(ulid())
+  scheduleWeekId String
+  scheduleWeek   schedule_weeks      @relation(fields: [scheduleWeekId], references: [id], onDelete: Restrict)
+  glovoAccountId String
+  glovoAccount   glovo_accounts      @relation(fields: [glovoAccountId], references: [id], onDelete: Restrict)
+  startsAt       DateTime            @db.Timestamptz(3)
+  endsAt         DateTime            @db.Timestamptz(3)
+  status         ShiftStatus         @default(scheduled)
+  createdAt      DateTime            @default(now()) @db.Timestamptz(3)
+  updatedAt      DateTime            @updatedAt @db.Timestamptz(3)
+  assignments    shift_assignments[]
+
+  @@index([scheduleWeekId, startsAt])
+  @@index([glovoAccountId, startsAt])
+  @@index([status, startsAt])
+}
+
+model shift_assignments {
+  id               String           @id @default(ulid())
+  shiftId          String
+  shift            shifts           @relation(fields: [shiftId], references: [id], onDelete: Restrict)
+  memberProfileId  String?
+  memberProfile    member_profiles? @relation(fields: [memberProfileId], references: [id], onDelete: Restrict)
+  proxyWorkerId    String?
+  proxyWorker      proxy_workers?   @relation(fields: [proxyWorkerId], references: [id], onDelete: Restrict)
+  assigneeKey      String
+  glovoAccountId   String
+  glovoAccount     glovo_accounts   @relation(fields: [glovoAccountId], references: [id], onDelete: Restrict)
+  startsAt         DateTime         @db.Timestamptz(3)
+  endsAt           DateTime         @db.Timestamptz(3)
+  status           AssignmentStatus @default(requested)
+  requestedAt      DateTime         @default(now()) @db.Timestamptz(3)
+  reviewedAt       DateTime?        @db.Timestamptz(3)
+  reviewedByUserId String?
+  reviewedBy       users?           @relation("AssignmentReviewer", fields: [reviewedByUserId], references: [id], onDelete: Restrict)
+  decisionNote     String?
+  createdAt        DateTime         @default(now()) @db.Timestamptz(3)
+  updatedAt        DateTime         @updatedAt @db.Timestamptz(3)
+  workReport       work_reports?
+  proxyPayment     proxy_payments?
+
+  @@unique([shiftId], map: "shift_assignments_one_approved", where: raw("status = 'approved'"))
+  @@unique([shiftId, assigneeKey], map: "shift_assignments_one_open", where: raw("status IN ('requested', 'approved')"))
+  @@index([shiftId, status])
+  @@index([memberProfileId, status])
+  @@index([proxyWorkerId, status])
+  @@index([glovoAccountId, status, startsAt])
+  @@index([assigneeKey, status, startsAt])
+  @@index([reviewedByUserId])
+}
+
+model work_reports {
+  id                   String                  @id @default(ulid())
+  shiftAssignmentId    String                  @unique
+  shiftAssignment      shift_assignments       @relation(fields: [shiftAssignmentId], references: [id], onDelete: Restrict)
+  financialRuleId      String
+  financialRule        financial_rules         @relation(fields: [financialRuleId], references: [id], onDelete: Restrict)
+  financialPeriodId    String?
+  financialPeriod      financial_periods?      @relation(fields: [financialPeriodId], references: [id], onDelete: Restrict)
+  actualStartsAt       DateTime                @db.Timestamptz(3)
+  actualEndsAt         DateTime                @db.Timestamptz(3)
+  minutesWorked        Int
+  completedOrders      Int
+  cancelledOrders      Int
+  grossEarningsCents   Int?
+  tipsCents            Int?
+  reportedExpenseCents Int?
+  rentalCents          Int?
+  reserveCents         Int?
+  maintenanceCents     Int?
+  remainingCents       Int?
+  status               WorkReportStatus        @default(submitted)
+  notes                String?
+  submittedAt          DateTime                @default(now()) @db.Timestamptz(3)
+  reviewedAt           DateTime?               @db.Timestamptz(3)
+  reviewedByUserId     String?
+  reviewedBy           users?                  @relation("WorkReportReviewer", fields: [reviewedByUserId], references: [id], onDelete: Restrict)
+  createdAt            DateTime                @default(now()) @db.Timestamptz(3)
+  updatedAt            DateTime                @updatedAt @db.Timestamptz(3)
+  revisions            work_report_revisions[]
+  ledgerEntries        ledger_entries[]
+  proxyPayment         proxy_payments?
+
+  @@index([financialRuleId])
+  @@index([financialPeriodId])
+  @@index([status, submittedAt])
+  @@index([reviewedByUserId])
+  @@index([actualStartsAt])
+}
+
+model work_report_revisions {
+  id                   String           @id @default(ulid())
+  workReportId         String
+  workReport           work_reports     @relation(fields: [workReportId], references: [id], onDelete: Restrict)
+  revisionNumber       Int
+  actualStartsAt       DateTime         @db.Timestamptz(3)
+  actualEndsAt         DateTime         @db.Timestamptz(3)
+  minutesWorked        Int
+  completedOrders      Int
+  cancelledOrders      Int
+  grossEarningsCents   Int?
+  tipsCents            Int?
+  reportedExpenseCents Int?
+  rentalCents          Int?
+  reserveCents         Int?
+  maintenanceCents     Int?
+  remainingCents       Int?
+  status               WorkReportStatus
+  notes                String?
+  financialRuleId      String
+  financialRule        financial_rules  @relation(fields: [financialRuleId], references: [id], onDelete: Restrict)
+  editedByUserId       String?
+  editedBy             users?           @relation("WorkReportRevisionEditor", fields: [editedByUserId], references: [id], onDelete: SetNull)
+  createdAt            DateTime         @default(now()) @db.Timestamptz(3)
+
+  @@unique([workReportId, revisionNumber])
+  @@index([editedByUserId])
+  @@index([financialRuleId])
+}
+
+model financial_periods {
+  id                   String                               @id @default(ulid())
+  glovoAccountId       String
+  glovoAccount         glovo_accounts                       @relation(fields: [glovoAccountId], references: [id], onDelete: Restrict)
+  startsAt             DateTime                             @db.Timestamptz(3)
+  endsAt               DateTime                             @db.Timestamptz(3)
+  status               FinancialPeriodStatus                @default(open)
+  distributionMethod   DistributionMethod
+  remainingPoolCents   Int?
+  totalApprovedMinutes Int?
+  eligibleMemberCount  Int?
+  calculationSnapshot  Json?
+  createdByUserId      String
+  createdBy            users                                @relation("FinancialPeriodCreator", fields: [createdByUserId], references: [id], onDelete: Restrict)
+  postedAt             DateTime?                            @db.Timestamptz(3)
+  voidedAt             DateTime?                            @db.Timestamptz(3)
+  createdAt            DateTime                             @default(now()) @db.Timestamptz(3)
+  updatedAt            DateTime                             @updatedAt @db.Timestamptz(3)
+  workReports          work_reports[]
+  allocations          financial_distribution_allocations[]
+
+  @@index([glovoAccountId, startsAt])
+  @@index([status])
+  @@index([createdByUserId])
+}
+
+model financial_distribution_allocations {
+  id                  String             @id @default(ulid())
+  financialPeriodId   String
+  financialPeriod     financial_periods  @relation(fields: [financialPeriodId], references: [id], onDelete: Restrict)
+  memberProfileId     String
+  memberProfile       member_profiles    @relation(fields: [memberProfileId], references: [id], onDelete: Restrict)
+  amountCents         Int
+  distributionMethod  DistributionMethod
+  shareBps            Int?
+  approvedMinutes     Int?
+  calculationSnapshot Json
+  createdAt           DateTime           @default(now()) @db.Timestamptz(3)
+  ledgerEntries       ledger_entries[]
+
+  @@unique([financialPeriodId, memberProfileId])
+  @@index([memberProfileId])
+}
+
+model wallets {
+  id                 String                @id @default(ulid())
+  memberProfileId    String                @unique
+  memberProfile      member_profiles       @relation(fields: [memberProfileId], references: [id], onDelete: Restrict)
+  currency           String                @default("EUR")
+  cachedBalanceCents Int                   @default(0)
+  createdAt          DateTime              @default(now()) @db.Timestamptz(3)
+  updatedAt          DateTime              @updatedAt @db.Timestamptz(3)
+  ledgerEntries      ledger_entries[]
+  settlements        payment_settlements[]
+}
+
+model fund_accounts {
+  id                 String           @id @default(ulid())
+  glovoAccountId     String
+  glovoAccount       glovo_accounts   @relation(fields: [glovoAccountId], references: [id], onDelete: Restrict)
+  kind               FundKind
+  cachedBalanceCents Int              @default(0)
+  createdAt          DateTime         @default(now()) @db.Timestamptz(3)
+  updatedAt          DateTime         @updatedAt @db.Timestamptz(3)
+  ledgerEntries      ledger_entries[]
+  expenses           expenses[]
+
+  @@unique([glovoAccountId, kind])
+}
+
+model ledger_entries {
+  id                       String                              @id @default(ulid())
+  walletId                 String?
+  wallet                   wallets?                            @relation(fields: [walletId], references: [id], onDelete: Restrict)
+  fundAccountId            String?
+  fundAccount              fund_accounts?                      @relation(fields: [fundAccountId], references: [id], onDelete: Restrict)
+  amountCents              Int
+  entryType                LedgerEntryType
+  workReportId             String?
+  workReport               work_reports?                       @relation(fields: [workReportId], references: [id], onDelete: Restrict)
+  distributionAllocationId String?
+  distributionAllocation   financial_distribution_allocations? @relation(fields: [distributionAllocationId], references: [id], onDelete: Restrict)
+  paymentSettlementId      String?
+  paymentSettlement        payment_settlements?                @relation(fields: [paymentSettlementId], references: [id], onDelete: Restrict)
+  expenseId                String?
+  expense                  expenses?                           @relation(fields: [expenseId], references: [id], onDelete: Restrict)
+  reversesEntryId          String?                             @unique
+  reversedEntry            ledger_entries?                     @relation("LedgerReversal", fields: [reversesEntryId], references: [id], onDelete: Restrict)
+  reversals                ledger_entries[]                    @relation("LedgerReversal")
+  idempotencyKey           String                              @unique
+  memo                     String?
+  postedAt                 DateTime                            @default(now()) @db.Timestamptz(3)
+  createdAt                DateTime                            @default(now()) @db.Timestamptz(3)
+
+  @@index([walletId, postedAt])
+  @@index([fundAccountId, postedAt])
+  @@index([workReportId])
+  @@index([distributionAllocationId])
+  @@index([paymentSettlementId])
+  @@index([expenseId])
+  @@index([entryType, postedAt])
+}
+
+model payment_settlements {
+  id                String           @id @default(ulid())
+  walletId          String
+  wallet            wallets          @relation(fields: [walletId], references: [id], onDelete: Restrict)
+  amountCents       Int
+  status            SettlementStatus @default(pending)
+  method            SettlementMethod
+  externalReference String?
+  notes             String?
+  postedAt          DateTime?        @db.Timestamptz(3)
+  voidedAt          DateTime?        @db.Timestamptz(3)
+  createdByUserId   String
+  createdBy         users            @relation("SettlementCreator", fields: [createdByUserId], references: [id], onDelete: Restrict)
+  createdAt         DateTime         @default(now()) @db.Timestamptz(3)
+  updatedAt         DateTime         @updatedAt @db.Timestamptz(3)
+  ledgerEntries     ledger_entries[]
+
+  @@index([walletId, status])
+  @@index([createdByUserId])
+  @@index([status, postedAt])
+}
+
+model proxy_payments {
+  id                String                 @id @default(ulid())
+  proxyWorkerId     String
+  proxyWorker       proxy_workers          @relation(fields: [proxyWorkerId], references: [id], onDelete: Restrict)
+  shiftAssignmentId String                 @unique
+  shiftAssignment   shift_assignments      @relation(fields: [shiftAssignmentId], references: [id], onDelete: Restrict)
+  workReportId      String                 @unique
+  workReport        work_reports           @relation(fields: [workReportId], references: [id], onDelete: Restrict)
+  hourlyRateCents   Int
+  minutesWorked     Int
+  amountCents       Int
+  status            ProxyPaymentStatus     @default(pending)
+  calculatedAt      DateTime               @default(now()) @db.Timestamptz(3)
+  paidAt            DateTime?              @db.Timestamptz(3)
+  voidedAt          DateTime?              @db.Timestamptz(3)
+  createdAt         DateTime               @default(now()) @db.Timestamptz(3)
+  updatedAt         DateTime               @updatedAt @db.Timestamptz(3)
+  events            proxy_payment_events[]
+  expense           expenses?
+
+  @@index([proxyWorkerId, status])
+}
+
+model proxy_payment_events {
+  id              String             @id @default(ulid())
+  proxyPaymentId  String
+  proxyPayment    proxy_payments     @relation(fields: [proxyPaymentId], references: [id], onDelete: Restrict)
+  status          ProxyPaymentStatus
+  hourlyRateCents Int
+  minutesWorked   Int
+  amountCents     Int
+  note            String?
+  actorUserId     String?
+  actor           users?             @relation("ProxyPaymentEventActor", fields: [actorUserId], references: [id], onDelete: SetNull)
+  createdAt       DateTime           @default(now()) @db.Timestamptz(3)
+
+  @@index([proxyPaymentId, createdAt])
+  @@index([actorUserId])
+}
+
+model expenses {
+  id                String           @id @default(ulid())
+  glovoAccountId    String?
+  glovoAccount      glovo_accounts?  @relation(fields: [glovoAccountId], references: [id], onDelete: Restrict)
+  category          String
+  description       String
+  amountCents       Int
+  incurredAt        DateTime         @db.Timestamptz(3)
+  evidenceReference String?
+  fundAccountId     String?
+  fundAccount       fund_accounts?   @relation(fields: [fundAccountId], references: [id], onDelete: Restrict)
+  proxyPaymentId    String?          @unique
+  proxyPayment      proxy_payments?  @relation(fields: [proxyPaymentId], references: [id], onDelete: Restrict)
+  createdByUserId   String
+  createdBy         users            @relation("ExpenseCreator", fields: [createdByUserId], references: [id], onDelete: Restrict)
+  createdAt         DateTime         @default(now()) @db.Timestamptz(3)
+  updatedAt         DateTime         @updatedAt @db.Timestamptz(3)
+  ledgerEntries     ledger_entries[]
+
+  @@index([glovoAccountId, incurredAt])
+  @@index([fundAccountId])
+  @@index([createdByUserId])
+  @@index([category, incurredAt])
+}
+
+model audit_logs {
+  id          String   @id @default(ulid())
+  actorUserId String?
+  actor       users?   @relation("AuditActor", fields: [actorUserId], references: [id], onDelete: SetNull)
+  action      String
+  entityType  String
+  entityId    String
+  before      Json?
+  after       Json?
+  createdAt   DateTime @default(now()) @db.Timestamptz(3)
+
+  @@index([entityType, entityId])
+  @@index([actorUserId, createdAt])
+  @@index([createdAt])
 }
