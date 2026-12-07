@@ -10,6 +10,7 @@ import {
   LayoutGrid,
   Receipt,
   Scale,
+  ScrollText,
   UsersRound,
   Wallet,
 } from "lucide-react";
@@ -91,6 +92,11 @@ const SidebarMenu = () => {
       title: "Expenses",
       icon: <Receipt className="icon" />,
       url: "/dashboard/expenses",
+    },
+    {
+      title: "Audit log",
+      icon: <ScrollText className="icon" />,
+      url: "/dashboard/audit-logs",
     },
   ];
 

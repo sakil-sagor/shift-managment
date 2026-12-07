@@ -1,6 +1,6 @@
 # Project context
 
-Handover for future work on the Glovo Rider Management System. This is the approved direction as of 7 Dec 2026, after the Phase 8 code was written. The Phase 7 migration is applied. Two Phase 8 migrations are written and not applied.
+Handover for future work on the Glovo Rider Management System. This is the approved direction as of 7 Dec 2026, after the Phase 9 audit log was added. The Phase 7 migration is applied. Two Phase 8 migrations are written and not applied. Phase 9 did not add or apply a migration.
 
 For every future phase, start a new Cursor Chat, read PROJECT_CONTEXT.md first, inspect the actual source code, and update PROJECT_CONTEXT.md comprehensively before declaring the phase complete.
 
@@ -130,7 +130,7 @@ Member pages live at `/member`, not under `/dashboard`. `middleware.ts` now requ
 - `prisma/schema.prisma`, `prisma.config.ts`, `prisma/seed.ts` — schema, URL, admin seed (`admin@gmail.com`)
 - `middleware.ts` — cookie gate for `/dashboard`, `/member`, and `/auth`
 - `app/dashboard/layout.tsx` — admin role gate
-- `app/dashboard/_components/sidebar/menu.tsx` — admin navigation, including Schedules and Proxy workers
+- `app/dashboard/_components/sidebar/menu.tsx` — admin navigation, including Schedules, Proxy workers, and Audit log
 - `app/dashboard/users/users-table.tsx` — older admin user table, still uses client `admin.createUser`
 - `app/dashboard/glovo-accounts/` — Glovo account admin UI
 - `app/dashboard/members/` — member table, dialogs, and details
@@ -142,6 +142,9 @@ Member pages live at `/member`, not under `/dashboard`. `middleware.ts` now requ
 - `app/api/features/proxy-workers/` — proxy worker module
 - `schema/assignmentSchema.ts`, `schema/proxyWorkerSchema.ts`
 - `app/api/[[...route]]/route.ts` — register new Hono modules here
+- `app/api/features/audit-logs/` — admin audit list and detail
+- `app/dashboard/audit-logs/` — admin audit log page
+- `schema/auditLogSchema.ts` — audit list and detail validation
 - `app/api/features/members/` — member module and service
 - `app/api/features/schedules/` — schedule module and service
 - `schema/memberSchema.ts` — Yup schemas and the public `Member` type
@@ -162,7 +165,7 @@ The shared `components/ui/date-picker.tsx` only shows the current month and disa
 6. Money is EUR integer cents. Percentages are basis points and must sum to 10,000. Payout rules are immutable. Each report stores the rule id it used.
 7. Wallet balance comes from an append-only ledger. Reserve and maintenance are fund ledgers fed by the payout rule. Settlements post ledger entries.
 8. Proxy workers have no login unless a later phase links an optional user.
-9. Audit log: actor, action, entity, before, after. Required for money, shifts, approvals, and settings. Glovo account writes and schedule/shift writes already append audit rows. Member profile writes do not.
+9. Audit log: actor, action, entity, before, after. Required for money, shifts, approvals, and settings. Glovo account, schedule, assignment, work report, financial, proxy, and member profile writes append audit rows. The admin viewer is `/dashboard/audit-logs`. Members cannot read the global log.
 10. Admin and member dashboards are separate. Members never enter `/dashboard`.
 
 ## 8. Technical constraints
@@ -376,7 +379,7 @@ A browser hydration notice on the schedules page was `data-cursor-ref` attribute
 
 - Inactive members can still sign in. Status is not a ban.
 - Sign-up and the Users admin screen still create role `user` without a member profile. `GET /api/members/me` is 404 for those users.
-- Member writes do not append `audit_logs`. Schedule, shift, assignment, and proxy-worker writes do.
+- Member create, profile update, and activate/deactivate append `audit_logs`. An unchanged profile or status does not. The password is not stored.
 - `middleware.ts` does not check roles. The dashboard layout and the member layout do.
 - `next.config.ts` ignores TypeScript and ESLint during `next build`. Run `tsc --noEmit` before trusting a production build.
 - `pnpm lint` and ESLint cannot run on TypeScript 7 with the installed `typescript-eslint`.
@@ -392,7 +395,7 @@ A browser hydration notice on the schedules page was `data-cursor-ref` attribute
 
 Do not start the next phase until it is explicitly approved.
 
-Phase 7 is applied and `scripts/phase7-gate.ts` passed. Phase 8 is implemented in application code. Do not apply `20261207213000_phase8_finance_enums` or `20261207213100_phase8_finance_ledger` until a later message explicitly approves `prisma migrate deploy`. Do not start Phase 9.
+Phase 7 is applied and `scripts/phase7-gate.ts` passed. Phase 8 is implemented in application code. Do not apply `20261207213000_phase8_finance_enums` or `20261207213100_phase8_finance_ledger` until a later message explicitly approves `prisma migrate deploy`. Phase 9 is implemented and did not change the schema. Do not start Phase 10.
 
 Credential reveal, if approved later, must check the approved assignment, audit the reveal without the secret, and must not return credentials from ordinary list or detail responses. Proxy assignments do not qualify. `GLOVO_CREDENTIAL_KEY` is still unset.
 
@@ -403,7 +406,6 @@ Still do not implement, until their own phases:
 - Glovo credential reveal
 - Applying the Phase 8 ledger migrations
 - Performance leaderboard
-- Audit log viewer
 - Admin overview dashboard
 
 ## 20. Phase 7
@@ -586,5 +588,84 @@ The admin financial pages were opened while signed in, including a 390px-wide vi
 - There is no generic wallet adjustment. Corrections are settlement void, expense reversal, or, after the migrations, period void.
 - If a member has already withdrawn a distribution, voiding that period fails because the wallet cannot go negative. Void the settlement first.
 - `scripts/phase7-check.ts` is still the pre-migration check. It is not the Phase 7 gate.
+
+## 22. Phase 9
+
+Phase 9 adds the admin audit viewer and member audit coverage. It uses the existing `audit_logs` table. No migration was created or applied. Fitness and car rental were not changed. Phase 8 ledger behavior was not changed.
+
+### Architecture
+
+`audit_logs` stays append-only. `rider_audit_logs_guard` still rejects update and delete, and it still rejects an insert whose JSON contains `credentialCiphertext`, `credential_ciphertext`, or a `"password"` key. There is no second audit table and no new column. A Glovo account is resolved when the row is read: the entity itself when the entity is a Glovo account, the live shift, assignment, work report, financial rule, financial period, expense, or proxy payment when that row still exists, and otherwise `glovoAccountId` stored in `before` or `after`.
+
+New assignment and work-report audit JSON includes `glovoAccountId` and `shiftId` on the same row that was already written. Older rows resolve the account only while the related row still exists. A deleted shift keeps the account only when the JSON already stored `glovoAccountId`. Settlements, proxy workers, and proxy rates do not belong to a Glovo account.
+
+### Coverage
+
+These actions already existed and were not duplicated:
+
+- `glovo_account.created`, `updated`, `credentials_updated`, `activated`, `deactivated`
+- `schedule_week.create`, `publish`, `close`
+- `shift.create`, `update`, `delete` (a cancellation is `shift.update`)
+- `assignment.request`, `approve`, `reject`, `cancel`, `direct_assign`, `reassign`
+- `proxy_worker.create`, `update`, `activate`, `deactivate`
+- `work_report.submit`, `update`, `resubmit`, `accept`, `reject`
+- `financial_rule.create`
+- `financial_period.create`, `calculate`, `reopen`, `post`, `void`
+- `settlement.create`, `post`, `void`
+- `proxy_rate.create`
+- `proxy_payment.create`, `pay`, `void`
+- `expense.create`, `reverse`
+
+Distribution rows are part of `financial_period.calculate`. There is no separate distribution event and no free-form wallet or fund adjustment.
+
+Phase 9 added the missing member events, in the same transaction as the profile change:
+
+- `member.create` after the profile insert. Better Auth `createUser` stays outside that transaction. If the audit insert fails, the profile rolls back and the new login is removed. The password is not copied into the audit JSON.
+- `member.update` when the name, phone, or notes actually change.
+- `member.activate` and `member.deactivate` when the status actually changes.
+
+An unchanged member update or status change writes nothing. Member profile triggers do not read `app.user_id`, so those writes do not call `set_config`. Schedule, assignment, work-report, and financial writes already set it where their triggers require it.
+
+### API and UI
+
+Both routes use `requiresAdmin`, and the service calls `requireAdminId` again. There is no create, update, or delete route.
+
+| Method | Path | Behavior |
+|---|---|---|
+| GET | `/api/audit-logs` | Paginated `{ data, meta }`, newest first. Filters: `search`, `actorUserId`, `action`, `entityType`, `glovoAccountId`, `from`, `to`. Dates are Europe/Madrid calendar days. Search matches actor name, actor email, action, entity type, and entity id. It does not scan JSON. |
+| GET | `/api/audit-logs/:id` | One row plus sanitized `before` and `after`. |
+
+List rows include the actor, action, entity type, entity id, resolved Glovo account, related shift, assignment, work report, schedule week, and financial period ids when they can be recovered, and `createdAt`. Responses drop keys named `password`, `credentialCiphertext`, `credential_ciphertext`, `token`, `sessionToken`, `apiKey`, and `secret` at any depth. `loginUsername` stays, because existing Glovo account audit rows already store it and the admin account screen already shows it. It is not the password or the ciphertext.
+
+The page is `/dashboard/audit-logs`, linked from the admin sidebar. It has the filters, a paginated table, loading, error, and empty states, and a detail dialog. The table scrolls horizontally on a narrow viewport. The page itself stays within the viewport.
+
+### Tests
+
+`pnpm exec tsc --noEmit` exited 0.
+
+`pnpm exec tsx scripts/phase9-check.ts` passed against `http://localhost:3000`. Prisma printed the expected `P0001` errors for the blocked update, delete, and password insert. The script still exited 0.
+
+- Unauthenticated list was 401. A member session was 403. Admin list and detail were 200.
+- Page size 1 returned different rows on page 1 and page 2.
+- Action, entity type, actor, Glovo account, and Madrid date filters returned the expected subset. Another Glovo account did not match the approval.
+- `PUT` and `DELETE` on an audit id did not change the row. Direct update and delete raised `audit_logs is append-only`.
+- Member create wrote one `member.create` row and the response did not contain the password. An unchanged profile update and a repeated deactivation did not add another row.
+- Assignment approval wrote one `assignment.approve` row, with `glovoAccountId` and `shiftId` in the metadata. A second approve was 409 and did not add a row.
+- Work report accept and reject each wrote one audit row.
+- Financial rule create and expense create each wrote one audit row. Period calculate succeeded. Period post returned 409, `Apply the Phase 8 ledger migration before posting rental or remaining funds.`, and no `financial_period.post` row was committed.
+- A transaction that changed member notes and then inserted an audit payload containing `"password"` rolled back both the notes and the audit insert.
+
+The admin page was opened while signed in, including a 390px-wide viewport. Search and the action filter reduced the table to the deactivation. The detail dialog showed the before and after status and did not show a password. The sidebar includes Audit log. The page width matched the viewport, and the table scrolled inside its container.
+
+The check left its member, Glovo accounts, schedule, accepted and rejected reports, calculated period, rule, and expense in the database. Audit rows cannot be deleted, and deleting the member user would try to null `actorUserId`, which the append-only trigger rejects.
+
+### Known limits after Phase 9
+
+- Period post and period void still fail until the two Phase 8 migrations are applied. Do not apply them without an explicit approval.
+- A voided period still cannot release its accepted reports.
+- Settlements, proxy workers, and proxy rates have no Glovo account.
+- Older assignment and work-report rows resolve a Glovo account only while the related row still exists.
+- `loginUsername` remains visible to admins in Glovo account audit metadata.
+- There is no member view of the global audit log.
 
 For every future phase, start a new Cursor Chat, read PROJECT_CONTEXT.md first, inspect the actual source code, and update PROJECT_CONTEXT.md comprehensively before declaring the phase complete.

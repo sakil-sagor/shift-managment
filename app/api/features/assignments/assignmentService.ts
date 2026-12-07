@@ -198,6 +198,7 @@ function auditPayload(
   row: {
     id: string;
     shiftId: string;
+    glovoAccountId: string;
     assigneeKey: string;
     status: string;
     startsAt: Date;
@@ -212,6 +213,7 @@ function auditPayload(
   return {
     id: row.id,
     shiftId: row.shiftId,
+    glovoAccountId: row.glovoAccountId,
     scheduleWeekId,
     assigneeKey: row.assigneeKey,
     status: row.status,
@@ -1203,6 +1205,8 @@ export const assignmentService = {
             cancelledAssignmentId: existing.id,
             assigneeKey: existing.assigneeKey,
             status: AssignmentStatus.approved,
+            shiftId: existing.shiftId,
+            glovoAccountId: existing.glovoAccountId,
           },
           after: auditPayload(
             replacement,

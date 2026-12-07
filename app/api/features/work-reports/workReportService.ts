@@ -67,6 +67,8 @@ type LockedAssignment = {
 type ReportSnapshot = {
   id: string;
   shiftAssignmentId: string;
+  shiftId: string;
+  glovoAccountId: string;
   status: WorkReportStatusName;
   actualStartsAt: Date;
   actualEndsAt: Date;
@@ -464,6 +466,8 @@ function auditPayload(row: ReportSnapshot): Prisma.InputJsonObject {
   return {
     id: row.id,
     shiftAssignmentId: row.shiftAssignmentId,
+    shiftId: row.shiftId,
+    glovoAccountId: row.glovoAccountId,
     status: row.status,
     actualStartsAt: row.actualStartsAt.toISOString(),
     actualEndsAt: row.actualEndsAt.toISOString(),
@@ -590,6 +594,8 @@ async function lockReport(tx: Tx, id: string): Promise<ReportSnapshot> {
     Array<{
       id: string;
       shiftAssignmentId: string;
+      shiftId: string;
+      glovoAccountId: string;
       status: string;
       actualStartsAt: Date | string;
       actualEndsAt: Date | string;
@@ -606,24 +612,28 @@ async function lockReport(tx: Tx, id: string): Promise<ReportSnapshot> {
     }>
   >`
     SELECT
-      id,
-      "shiftAssignmentId",
-      status::text AS status,
-      "actualStartsAt",
-      "actualEndsAt",
-      "minutesWorked",
-      "completedOrders",
-      "cancelledOrders",
-      "grossEarningsCents",
-      "tipsCents",
-      "reportedExpenseCents",
-      notes,
-      "reviewNote",
-      "submittedAt",
-      "reviewedAt"
-    FROM work_reports
-    WHERE id = ${id}
-    FOR UPDATE
+      wr.id,
+      wr."shiftAssignmentId",
+      a."shiftId" AS "shiftId",
+      s."glovoAccountId" AS "glovoAccountId",
+      wr.status::text AS status,
+      wr."actualStartsAt",
+      wr."actualEndsAt",
+      wr."minutesWorked",
+      wr."completedOrders",
+      wr."cancelledOrders",
+      wr."grossEarningsCents",
+      wr."tipsCents",
+      wr."reportedExpenseCents",
+      wr.notes,
+      wr."reviewNote",
+      wr."submittedAt",
+      wr."reviewedAt"
+    FROM work_reports wr
+    JOIN shift_assignments a ON a.id = wr."shiftAssignmentId"
+    JOIN shifts s ON s.id = a."shiftId"
+    WHERE wr.id = ${id}
+    FOR UPDATE OF wr
   `;
   const row = rows[0];
   const actualStartsAt = row ? asDate(row.actualStartsAt) : null;

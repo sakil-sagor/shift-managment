@@ -1,3 +1,4 @@
+import { requireAdminId, writeAudit } from "@/app/api/features/finance/access";
 import { getPaginationQuery } from "@/app/api/lib/pagination";
 import { auth, getSession } from "@/lib/auth";
 import prisma from "@/lib/prisma";
@@ -60,6 +61,17 @@ function toPublic(row: MemberRow): PublicMember {
     notes: row.notes,
     createdAt: row.createdAt,
     updatedAt: row.updatedAt,
+  };
+}
+
+function memberAudit(member: PublicMember): Prisma.InputJsonObject {
+  return {
+    id: member.id,
+    userId: member.userId,
+    name: member.name,
+    status: member.status,
+    phone: member.phone,
+    notes: member.notes,
   };
 }
 
@@ -232,6 +244,7 @@ export const memberService = {
   },
 
   createMember: async (input: CreateMemberInput) => {
+    const actorUserId = await requireAdminId();
     let createdUserId: string | undefined;
 
     try {
@@ -255,17 +268,28 @@ export const memberService = {
         });
       }
 
-      const row = await prisma.member_profiles.create({
-        data: {
-          userId: created.user.id,
-          phone: normalizeOptional(input.phone) ?? null,
-          notes: normalizeOptional(input.notes) ?? null,
-          status: "active",
-        },
-        select: memberPublicSelect,
-      });
+      return await prisma.$transaction(async (tx) => {
+        const row = await tx.member_profiles.create({
+          data: {
+            userId: created.user.id,
+            phone: normalizeOptional(input.phone) ?? null,
+            notes: normalizeOptional(input.notes) ?? null,
+            status: "active",
+          },
+          select: memberPublicSelect,
+        });
+        const member = toPublic(row);
 
-      return toPublic(row);
+        await writeAudit(tx, {
+          actorUserId,
+          action: "member.create",
+          entityType: "member_profiles",
+          entityId: member.id,
+          after: memberAudit(member),
+        });
+
+        return member;
+      });
     } catch (error) {
       if (createdUserId) {
         await removeCreatedUser(createdUserId);
@@ -276,6 +300,7 @@ export const memberService = {
   },
 
   updateMember: async (id: string, input: UpdateMemberInput) => {
+    const actorUserId = await requireAdminId();
     const existing = await findMember(id);
     const nextName = input.name === undefined ? existing.name : input.name.trim();
     const nextPhone =
@@ -316,8 +341,18 @@ export const memberService = {
           },
           select: memberPublicSelect,
         });
+        const member = toPublic(row);
 
-        return toPublic(row);
+        await writeAudit(tx, {
+          actorUserId,
+          action: "member.update",
+          entityType: "member_profiles",
+          entityId: member.id,
+          before: memberAudit(existing),
+          after: memberAudit(member),
+        });
+
+        return member;
       });
     } catch (error) {
       mapWriteError(error);
@@ -325,6 +360,7 @@ export const memberService = {
   },
 
   updateStatus: async (id: string, input: MemberStatusInput) => {
+    const actorUserId = await requireAdminId();
     const existing = await findMember(id);
     const status = input.status as MemberStatus;
 
@@ -333,13 +369,25 @@ export const memberService = {
     }
 
     try {
-      const row = await prisma.member_profiles.update({
-        where: { id },
-        data: { status },
-        select: memberPublicSelect,
-      });
+      return await prisma.$transaction(async (tx) => {
+        const row = await tx.member_profiles.update({
+          where: { id },
+          data: { status },
+          select: memberPublicSelect,
+        });
+        const member = toPublic(row);
 
-      return toPublic(row);
+        await writeAudit(tx, {
+          actorUserId,
+          action: status === "active" ? "member.activate" : "member.deactivate",
+          entityType: "member_profiles",
+          entityId: member.id,
+          before: memberAudit(existing),
+          after: memberAudit(member),
+        });
+
+        return member;
+      });
     } catch (error) {
       mapWriteError(error);
     }
