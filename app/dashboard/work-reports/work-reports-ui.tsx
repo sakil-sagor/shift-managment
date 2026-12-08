@@ -79,6 +79,10 @@ export function ReportStatusBadge({ status }: { status: WorkReportStatusName }) 
     return <Badge variant="destructive">Rejected</Badge>;
   }
 
+  if (status === "draft") {
+    return <Badge variant="outline">Draft</Badge>;
+  }
+
   return <Badge variant="secondary">Submitted</Badge>;
 }
 

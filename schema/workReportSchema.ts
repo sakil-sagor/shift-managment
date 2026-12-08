@@ -106,8 +106,8 @@ export const rejectWorkReportSchema = object({
 
 const reportStatus = optionalQueryString
   .oneOf(
-    ["submitted", "accepted", "rejected"],
-    "Status must be submitted, accepted, or rejected",
+    ["draft", "submitted", "accepted", "rejected"],
+    "Status must be draft, submitted, accepted, or rejected",
   )
   .optional();
 
@@ -160,7 +160,7 @@ export type MemberPerformanceQuery = InferType<typeof memberPerformanceQuerySche
 export type PerformanceQuery = InferType<typeof performanceQuerySchema>;
 export type WorkReportFormValues = InferType<typeof workReportFormSchema>;
 
-export type WorkReportStatusName = "submitted" | "accepted" | "rejected";
+export type WorkReportStatusName = "draft" | "submitted" | "accepted" | "rejected";
 
 export type WorkReportMeasures = {
   date: string;
@@ -183,7 +183,7 @@ export type MemberWorkReport = WorkReportMeasures & {
   glovoAccountLabel: string;
   status: WorkReportStatusName;
   reviewNote: string | null;
-  submittedAt: string;
+  submittedAt: string | null;
   reviewedAt: string | null;
 };
 
@@ -215,6 +215,7 @@ export type AdminWorkReport = MemberWorkReport & {
   memberName: string | null;
   proxyWorkerId: string | null;
   proxyDisplayName: string | null;
+  hourlyRateCents: number | null;
 };
 
 export type AdminWorkReportDetail = AdminWorkReport & {

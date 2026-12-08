@@ -1,5 +1,9 @@
 import { getPaginationQuery } from "@/app/api/lib/pagination";
 import { createProxyPaymentInTx } from "@/app/api/features/proxy-payments/proxyPaymentService";
+import {
+  deleteProxyDraftInTx,
+  ensureProxyDraftInTx,
+} from "@/app/api/features/work-reports/workReportService";
 import { getSession } from "@/lib/auth";
 import {
   addCalendarDays,
@@ -585,10 +589,15 @@ async function assertNoOverlap(
 async function assertNoWorkReport(tx: Tx, assignmentId: string, action: "cancel" | "reassign") {
   const report = await tx.work_reports.findUnique({
     where: { shiftAssignmentId: assignmentId },
-    select: { id: true },
+    select: { id: true, status: true },
   });
 
   if (!report) {
+    return;
+  }
+
+  if (report.status === "draft") {
+    await deleteProxyDraftInTx(tx, assignmentId);
     return;
   }
 
@@ -875,6 +884,10 @@ async function approveResolved(
     weekId: input.week.id,
   });
 
+  if (row.proxyWorkerId && !row.memberProfileId) {
+    await ensureProxyDraftInTx(tx, row.id);
+  }
+
   return { row, promoted };
 }
 
@@ -1047,6 +1060,9 @@ export const assignmentService = {
           before: auditPayload(existing, loaded.week.id),
           after: auditPayload(promoted, loaded.week.id),
         });
+        if (promoted.proxyWorkerId && !promoted.memberProfileId) {
+          await ensureProxyDraftInTx(tx, promoted.id);
+        }
         return promoted;
       });
 
@@ -1246,6 +1262,9 @@ export const assignmentService = {
             promoted ? { promoted: true } : { promoted: false },
           ),
         });
+        if (replacement.proxyWorkerId && !replacement.memberProfileId) {
+          await ensureProxyDraftInTx(tx, replacement.id);
+        }
         return replacement;
       });
 

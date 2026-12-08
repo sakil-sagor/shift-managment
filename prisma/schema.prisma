@@ -42,6 +42,7 @@ enum AssignmentStatus {
 }
 
 enum WorkReportStatus {
+  draft
   submitted
   accepted
   rejected
@@ -290,7 +291,7 @@ model work_reports {
   status               WorkReportStatus        @default(submitted)
   notes                String?
   reviewNote           String?
-  submittedAt          DateTime                @default(now()) @db.Timestamptz(3)
+  submittedAt          DateTime?               @db.Timestamptz(3)
   reviewedAt           DateTime?               @db.Timestamptz(3)
   reviewedByUserId     String?
   reviewedBy           users?                  @relation("WorkReportReviewer", fields: [reviewedByUserId], references: [id], onDelete: Restrict)

@@ -25,6 +25,11 @@ import Link from "next/link";
 import { useState } from "react";
 import { toast } from "sonner";
 
+function formatHours(minutesWorked: number): string {
+  const hours = minutesWorked / 60;
+  return Number.isInteger(hours) ? String(hours) : hours.toFixed(2);
+}
+
 export function ReportDetail({ id }: { id: string }) {
   const queryClient = useQueryClient();
   const [reason, setReason] = useState("");
@@ -67,24 +72,47 @@ export function ReportDetail({ id }: { id: string }) {
     },
     onError: (error: Error) => toast.error(error.message),
   });
+
+  function measureBody(values: WorkReportFormValues) {
+    return {
+      startTime: values.startTime,
+      endTime: values.endTime,
+      minutesWorked: values.minutesWorked,
+      completedOrders: values.completedOrders,
+      cancelledOrders: values.cancelledOrders,
+      notes: values.notes,
+      grossEarningsCents: eurosToCents(grossValue),
+      tipsCents: eurosToCents(tipsValue),
+      reportedExpensesCents: eurosToCents(expensesValue),
+    };
+  }
+
   const updateProxy = useMutation({
     mutationFn: (values: WorkReportFormValues) =>
       readReport(`${workReportsPrefix}/${id}`, {
         method: "PUT",
-        body: JSON.stringify({
-          startTime: values.startTime,
-          endTime: values.endTime,
-          minutesWorked: values.minutesWorked,
-          completedOrders: values.completedOrders,
-          cancelledOrders: values.cancelledOrders,
-          notes: values.notes,
-          grossEarningsCents: eurosToCents(grossValue),
-          tipsCents: eurosToCents(tipsValue),
-          reportedExpensesCents: eurosToCents(expensesValue),
-        }),
+        body: JSON.stringify(measureBody(values)),
       }),
     onSuccess: async () => {
-      toast.success("Proxy report updated");
+      toast.success(
+        report?.status === "draft" ? "Draft saved" : "Proxy report updated",
+      );
+      setGross(null);
+      setTips(null);
+      setExpenses(null);
+      await invalidateWorkReportQueries(queryClient);
+    },
+    onError: (error: Error) => toast.error(error.message),
+  });
+
+  const submitProxy = useMutation({
+    mutationFn: (values: WorkReportFormValues) =>
+      readReport(`${workReportsPrefix}/${id}/submit`, {
+        method: "PATCH",
+        body: JSON.stringify(measureBody(values)),
+      }),
+    onSuccess: async () => {
+      toast.success("Proxy report submitted");
       setGross(null);
       setTips(null);
       setExpenses(null);
@@ -103,9 +131,11 @@ export function ReportDetail({ id }: { id: string }) {
 
   const assignee =
     report.assigneeKind === "proxy" ? report.proxyDisplayName : report.memberName;
+  const isDraft = report.status === "draft";
   const canReview = report.status === "submitted";
   const canEditProxy =
     report.assigneeKind === "proxy" && report.status !== "accepted";
+  const formPending = updateProxy.isPending || submitProxy.isPending;
 
   return (
     <div className="space-y-6">
@@ -131,9 +161,19 @@ export function ReportDetail({ id }: { id: string }) {
           </dd>
         </div>
         <div>
-          <dt className="text-xs text-muted-foreground">Minutes</dt>
-          <dd>{report.minutesWorked}</dd>
+          <dt className="text-xs text-muted-foreground">Hours</dt>
+          <dd>{formatHours(report.minutesWorked)}</dd>
         </div>
+        {report.assigneeKind === "proxy" ? (
+          <div>
+            <dt className="text-xs text-muted-foreground">Hourly rate</dt>
+            <dd>
+              {report.hourlyRateCents === null
+                ? "Not set"
+                : formatEuros(report.hourlyRateCents)}
+            </dd>
+          </div>
+        ) : null}
         <div>
           <dt className="text-xs text-muted-foreground">Orders</dt>
           <dd>
@@ -187,9 +227,17 @@ export function ReportDetail({ id }: { id: string }) {
 
       {canEditProxy ? (
         <section className="space-y-3 rounded-lg border p-4">
-          <h2 className="font-medium">Edit proxy report</h2>
+          <h2 className="font-medium">
+            {isDraft ? "Complete proxy report" : "Edit proxy report"}
+          </h2>
+          {isDraft ? (
+            <p className="text-sm text-muted-foreground">
+              Hours and rate come from the scheduled shift and assignment. Submit after
+              the shift ends.
+            </p>
+          ) : null}
           <ReportMeasureForm
-            key={`${report.id}-${report.submittedAt}`}
+            key={`${report.id}-${report.status}-${report.submittedAt ?? "draft"}-${report.minutesWorked}`}
             date={report.date}
             defaultValues={{
               startTime: report.actualStartTime,
@@ -208,9 +256,21 @@ export function ReportDetail({ id }: { id: string }) {
             onGross={setGross}
             onTips={setTips}
             onExpenses={setExpenses}
-            pending={updateProxy.isPending}
-            submitLabel={report.status === "rejected" ? "Resubmit proxy report" : "Save proxy report"}
-            onSubmit={(values) => updateProxy.mutate(values)}
+            pending={formPending}
+            submitLabel={
+              isDraft
+                ? "Submit proxy report"
+                : report.status === "rejected"
+                  ? "Resubmit proxy report"
+                  : "Save proxy report"
+            }
+            onSubmit={(values) => {
+              if (isDraft) {
+                submitProxy.mutate(values);
+                return;
+              }
+              updateProxy.mutate(values);
+            }}
           />
         </section>
       ) : null}
@@ -222,7 +282,8 @@ export function ReportDetail({ id }: { id: string }) {
             <li key={revision.id} className="rounded-lg border p-3 text-sm">
               <p>
                 #{revision.revisionNumber} <ReportStatusBadge status={revision.status} />{" "}
-                {revision.actualStartTime}–{revision.actualEndTime} · {revision.minutesWorked} min
+                {revision.actualStartTime}–{revision.actualEndTime} ·{" "}
+                {formatHours(revision.minutesWorked)} hr
               </p>
               {revision.reviewNote ? (
                 <p className="text-muted-foreground">Reason: {revision.reviewNote}</p>

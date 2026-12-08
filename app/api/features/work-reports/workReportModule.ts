@@ -146,18 +146,23 @@ app.get("/", requiresAdmin, async (c) => {
 });
 
 /*
-  @route    POST: /work-reports
+  @route    PATCH: /work-reports/:id/submit
   @access   admin
 */
-app.post("/", requiresAdmin, async (c) => {
+app.patch("/:id/submit", requiresAdmin, async (c) => {
+  const params = (await validateInput({
+    type: "param",
+    schema: workReportIdSchema,
+    data: c.req.param(),
+  })) as { id: string };
   const raw: unknown = await c.req.json();
   rejectShiftDateFields(raw);
   const body = (await validateInput({
     type: "form",
-    schema: createWorkReportSchema,
+    schema: updateWorkReportSchema,
     data: raw,
-  })) as CreateWorkReportInput;
-  return c.json(await workReportService.createProxy(body), 201);
+  })) as UpdateWorkReportInput;
+  return c.json(await workReportService.submitProxy(params.id, body));
 });
 
 /*

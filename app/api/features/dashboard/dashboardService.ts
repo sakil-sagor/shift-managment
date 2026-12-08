@@ -219,7 +219,7 @@ export const dashboardService = {
         awaitingReview: review.data.map((row): AdminDashboard["work"]["awaitingReview"][number] => ({
           id: row.id,
           date: row.date,
-          submittedAt: row.submittedAt,
+          submittedAt: row.submittedAt ?? row.date,
           glovoAccountLabel: row.glovoAccountLabel,
           assigneeKind: row.assigneeKind,
           displayName: row.memberName ?? row.proxyDisplayName ?? "Unknown",

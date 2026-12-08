@@ -81,7 +81,7 @@ type ReportSnapshot = {
   reportedExpenseCents: number | null;
   notes: string | null;
   reviewNote: string | null;
-  submittedAt: Date;
+  submittedAt: Date | null;
   reviewedAt: Date | null;
 };
 
@@ -103,6 +103,7 @@ const reportInclude = {
       id: true,
       memberProfileId: true,
       proxyWorkerId: true,
+      hourlyRateCents: true,
       startsAt: true,
       endsAt: true,
       memberProfile: {
@@ -146,7 +147,12 @@ type ReportRow = Prisma.work_reportsGetPayload<{ include: typeof reportInclude }
 type RevisionRow = Prisma.work_report_revisionsGetPayload<{ select: typeof revisionSelect }>;
 
 function isReportStatus(value: string): value is WorkReportStatusName {
-  return value === "submitted" || value === "accepted" || value === "rejected";
+  return (
+    value === "draft" ||
+    value === "submitted" ||
+    value === "accepted" ||
+    value === "rejected"
+  );
 }
 
 function isWeekStatus(value: string): value is LockedWeek["status"] {
@@ -444,7 +450,7 @@ function mapMember(row: ReportRow): MemberWorkReport {
     ...measureView(shift.startsAt, shift.endsAt, row.actualStartsAt, row.actualEndsAt, row),
     status: row.status,
     reviewNote: row.reviewNote,
-    submittedAt: row.submittedAt.toISOString(),
+    submittedAt: row.submittedAt?.toISOString() ?? null,
     reviewedAt: row.reviewedAt?.toISOString() ?? null,
   };
 }
@@ -460,6 +466,7 @@ function mapAdmin(row: ReportRow): AdminWorkReport {
     memberName: assignment.memberProfile?.user.name ?? null,
     proxyWorkerId: assignment.proxyWorkerId,
     proxyDisplayName: assignment.proxyWorker?.displayName ?? null,
+    hourlyRateCents: assignment.hourlyRateCents,
   };
 }
 
@@ -608,7 +615,7 @@ async function lockReport(tx: Tx, id: string): Promise<ReportSnapshot> {
       reportedExpenseCents: number | null;
       notes: string | null;
       reviewNote: string | null;
-      submittedAt: Date | string;
+      submittedAt: Date | string | null;
       reviewedAt: Date | string | null;
     }>
   >`
@@ -639,16 +646,14 @@ async function lockReport(tx: Tx, id: string): Promise<ReportSnapshot> {
   const row = rows[0];
   const actualStartsAt = row ? asDate(row.actualStartsAt) : null;
   const actualEndsAt = row ? asDate(row.actualEndsAt) : null;
-  const submittedAt = row ? asDate(row.submittedAt) : null;
+  const submittedAt = row?.submittedAt ? asDate(row.submittedAt) : null;
   const reviewedAt = row ? asDate(row.reviewedAt) : null;
 
-  if (
-    !row ||
-    !isReportStatus(row.status) ||
-    !actualStartsAt ||
-    !actualEndsAt ||
-    !submittedAt
-  ) {
+  if (!row || !isReportStatus(row.status) || !actualStartsAt || !actualEndsAt) {
+    throw new HTTPException(404, { message: "Work report not found" });
+  }
+
+  if (row.status !== "draft" && !submittedAt) {
     throw new HTTPException(404, { message: "Work report not found" });
   }
 
@@ -835,6 +840,94 @@ async function aggregatePerformance(filter: {
   return performanceSummary(row);
 }
 
+export async function ensureProxyDraftInTx(
+  tx: Tx,
+  assignmentId: string,
+): Promise<string | null> {
+  const assignment = await tx.shift_assignments.findUnique({
+    where: { id: assignmentId },
+    select: {
+      id: true,
+      status: true,
+      proxyWorkerId: true,
+      memberProfileId: true,
+      startsAt: true,
+      endsAt: true,
+      workReport: { select: { id: true } },
+    },
+  });
+
+  if (!assignment) {
+    return null;
+  }
+
+  if (
+    assignment.status !== AssignmentStatus.approved ||
+    !assignment.proxyWorkerId ||
+    assignment.memberProfileId
+  ) {
+    return null;
+  }
+
+  if (assignment.workReport) {
+    return assignment.workReport.id;
+  }
+
+  const start = formatMadrid(assignment.startsAt);
+  const end = formatMadrid(assignment.endsAt);
+
+  if (start.date !== end.date) {
+    return null;
+  }
+
+  const minutesWorked = Math.max(
+    1,
+    Math.floor(
+      (assignment.endsAt.getTime() - assignment.startsAt.getTime()) / 60_000,
+    ),
+  );
+
+  const created = await tx.work_reports.create({
+    data: {
+      shiftAssignmentId: assignment.id,
+      actualStartsAt: assignment.startsAt,
+      actualEndsAt: assignment.endsAt,
+      minutesWorked,
+      completedOrders: 0,
+      cancelledOrders: 0,
+      status: WorkReportStatus.draft,
+      submittedAt: null,
+    },
+    select: { id: true },
+  });
+
+  return created.id;
+}
+
+export async function deleteProxyDraftInTx(
+  tx: Tx,
+  assignmentId: string,
+): Promise<boolean> {
+  const report = await tx.work_reports.findUnique({
+    where: { shiftAssignmentId: assignmentId },
+    select: { id: true, status: true },
+  });
+
+  if (!report) {
+    return false;
+  }
+
+  if (report.status !== WorkReportStatus.draft) {
+    return false;
+  }
+
+  await tx.work_report_revisions.deleteMany({
+    where: { workReportId: report.id },
+  });
+  await tx.work_reports.delete({ where: { id: report.id } });
+  return true;
+}
+
 export const workReportService = {
   listMine: async (query: MemberReportListQuery) => {
     const member = await requireMember();
@@ -966,6 +1059,7 @@ export const workReportService = {
             shiftAssignment: { connect: { id: loaded.assignment.id } },
             ...measures,
             status: WorkReportStatus.submitted,
+            submittedAt: new Date(),
           },
           select: { id: true },
         });
@@ -1136,53 +1230,6 @@ export const workReportService = {
     };
   },
 
-  createProxy: async (input: CreateWorkReportInput) => {
-    const actorUserId = await requireAdminId();
-
-    try {
-      const createdId = await prisma.$transaction(async (tx) => {
-        await setActor(tx, actorUserId);
-        const loaded = await openAssignment(tx, input.shiftAssignmentId);
-        assertProxyAssignment(loaded.assignment);
-        assertApproved(loaded.assignment);
-        assertReportable(loaded.week, loaded.shift);
-        const date = shiftDate(loaded.shift.startsAt, loaded.shift.endsAt);
-        const existing = await tx.work_reports.findUnique({
-          where: { shiftAssignmentId: loaded.assignment.id },
-          select: { id: true },
-        });
-
-        if (existing) {
-          throw new HTTPException(409, {
-            message: "This assignment already has a work report.",
-          });
-        }
-
-        const measures = measuresFrom(date, input);
-        const created = await tx.work_reports.create({
-          data: {
-            shiftAssignment: { connect: { id: loaded.assignment.id } },
-            ...measures,
-            status: WorkReportStatus.submitted,
-          },
-          select: { id: true },
-        });
-        const snapshot = await lockReport(tx, created.id);
-        await writeAudit(tx, {
-          actorUserId,
-          action: "work_report.submit",
-          entityId: created.id,
-          after: auditPayload(snapshot),
-        });
-        return created.id;
-      });
-
-      return mapAdmin(await loadAnyReport(createdId));
-    } catch (error) {
-      rethrowReportError(error);
-    }
-  },
-
   updateProxy: async (id: string, input: UpdateWorkReportInput) => {
     const actorUserId = await requireAdminId();
 
@@ -1201,15 +1248,22 @@ export const workReportService = {
         const loaded = await openAssignment(tx, pointer.shiftAssignmentId);
         assertProxyAssignment(loaded.assignment);
         assertApproved(loaded.assignment);
-        assertReportable(loaded.week, loaded.shift);
         const current = await lockReport(tx, id);
 
         if (current.status === "accepted") {
           throw new HTTPException(409, { message: "Accepted reports cannot be changed." });
         }
 
-        if (current.status !== "submitted" && current.status !== "rejected") {
+        if (
+          current.status !== "draft" &&
+          current.status !== "submitted" &&
+          current.status !== "rejected"
+        ) {
           throw new HTTPException(409, { message: "This report can no longer be edited." });
+        }
+
+        if (current.status !== "draft") {
+          assertReportable(loaded.week, loaded.shift);
         }
 
         const date = shiftDate(loaded.shift.startsAt, loaded.shift.endsAt);
@@ -1218,7 +1272,12 @@ export const workReportService = {
         const updated = await tx.work_reports.updateMany({
           where: {
             id: current.id,
-            status: resubmit ? WorkReportStatus.rejected : WorkReportStatus.submitted,
+            status:
+              current.status === "draft"
+                ? WorkReportStatus.draft
+                : resubmit
+                  ? WorkReportStatus.rejected
+                  : WorkReportStatus.submitted,
           },
           data: {
             ...measures,
@@ -1241,7 +1300,76 @@ export const workReportService = {
         const snapshot = await lockReport(tx, current.id);
         await writeAudit(tx, {
           actorUserId,
-          action: resubmit ? "work_report.resubmit" : "work_report.update",
+          action: resubmit
+            ? "work_report.resubmit"
+            : current.status === "draft"
+              ? "work_report.draft_update"
+              : "work_report.update",
+          entityId: current.id,
+          before: auditPayload(current),
+          after: auditPayload(snapshot),
+        });
+        return current.id;
+      });
+
+      return mapAdmin(await loadAnyReport(updatedId));
+    } catch (error) {
+      rethrowReportError(error);
+    }
+  },
+
+  submitProxy: async (id: string, input: UpdateWorkReportInput) => {
+    const actorUserId = await requireAdminId();
+
+    try {
+      const updatedId = await prisma.$transaction(async (tx) => {
+        await setActor(tx, actorUserId);
+        const pointer = await tx.work_reports.findUnique({
+          where: { id },
+          select: { shiftAssignmentId: true },
+        });
+
+        if (!pointer) {
+          throw new HTTPException(404, { message: "Work report not found" });
+        }
+
+        const loaded = await openAssignment(tx, pointer.shiftAssignmentId);
+        assertProxyAssignment(loaded.assignment);
+        assertApproved(loaded.assignment);
+        assertReportable(loaded.week, loaded.shift);
+        const current = await lockReport(tx, id);
+
+        if (current.status !== "draft") {
+          throw new HTTPException(409, {
+            message: "Only a draft proxy report can be submitted.",
+          });
+        }
+
+        const date = shiftDate(loaded.shift.startsAt, loaded.shift.endsAt);
+        const measures = measuresFrom(date, input);
+        const submittedAt = new Date();
+        const updated = await tx.work_reports.updateMany({
+          where: { id: current.id, status: WorkReportStatus.draft },
+          data: {
+            ...measures,
+            status: WorkReportStatus.submitted,
+            submittedAt,
+            reviewNote: null,
+            reviewedAt: null,
+            reviewedByUserId: null,
+          },
+        });
+
+        if (updated.count !== 1) {
+          throw new HTTPException(409, {
+            message: "Only a draft proxy report can be submitted.",
+          });
+        }
+
+        const snapshot = await lockReport(tx, current.id);
+        await writeAudit(tx, {
+          actorUserId,
+          action: "work_report.submit",
           entityId: current.id,
           before: auditPayload(current),
           after: auditPayload(snapshot),
