@@ -5,7 +5,7 @@ const MainLayout = ({ children }: { children: React.ReactNode }) => {
   return (
     <div className="">
       <Navbar />
-      <main className="min-h-[70vh] mx-auto container">{children}</main>
+      <main className="min-h-[78vh] mx-auto container">{children}</main>
       <Footer />
     </div>
   );
