@@ -9,6 +9,10 @@ import {
   madridLocalToUtc,
 } from "@/lib/madrid-time";
 import prisma from "@/lib/prisma";
+import {
+  countedHoursFromRange,
+  minutesWorkedFromRange,
+} from "@/lib/work-hours";
 import { Prisma } from "@/prisma/generated/client";
 import {
   AssignmentStatus,
@@ -20,6 +24,7 @@ import type {
   AdminReportListQuery,
   AdminWorkReport,
   AdminWorkReportDetail,
+  CreateMemberWorkReportInput,
   CreateWorkReportInput,
   EligibleAssignment,
   MemberPerformanceQuery,
@@ -28,6 +33,7 @@ import type {
   MemberWorkReportDetail,
   PerformanceQuery,
   PerformanceSummary,
+  UpdateMemberWorkReportInput,
   UpdateWorkReportInput,
   WorkReportMeasures,
   WorkReportRevision,
@@ -338,6 +344,32 @@ function measuresFrom(
     grossEarningsCents: cents(input.grossEarningsCents),
     tipsCents: cents(input.tipsCents),
     reportedExpenseCents: cents(input.reportedExpensesCents),
+    notes: cleanNotes(input.notes),
+  };
+}
+
+function measuresFromAssignment(
+  startsAt: Date,
+  endsAt: Date,
+  input: UpdateMemberWorkReportInput,
+): MeasureWrite {
+  const minutesWorked = minutesWorkedFromRange(startsAt, endsAt);
+
+  if (minutesWorked < 1) {
+    throw new HTTPException(400, {
+      message: "Counted working time must be at least one half hour.",
+    });
+  }
+
+  return {
+    actualStartsAt: startsAt,
+    actualEndsAt: endsAt,
+    minutesWorked,
+    completedOrders: input.completedOrders,
+    cancelledOrders: input.cancelledOrders,
+    grossEarningsCents: cents(input.grossEarningsCents),
+    tipsCents: null,
+    reportedExpenseCents: null,
     notes: cleanNotes(input.notes),
   };
 }
@@ -1001,6 +1033,7 @@ export const workReportService = {
         date: start.date,
         startTime: start.time,
         endTime: end.time,
+        countedHours: countedHoursFromRange(row.startsAt, row.endsAt),
         glovoAccountLabel: row.shift.glovoAccount.label,
         reportId: reportStatus === "rejected" ? row.workReport?.id ?? null : null,
         reportStatus: reportStatus === "rejected" ? "rejected" : null,
@@ -1031,7 +1064,7 @@ export const workReportService = {
     };
   },
 
-  createMine: async (input: CreateWorkReportInput) => {
+  createMine: async (input: CreateMemberWorkReportInput) => {
     const member = await requireMember();
 
     try {
@@ -1041,7 +1074,7 @@ export const workReportService = {
         assertMemberOwner(loaded.assignment, member.profileId);
         assertApproved(loaded.assignment);
         assertReportable(loaded.week, loaded.shift);
-        const date = shiftDate(loaded.shift.startsAt, loaded.shift.endsAt);
+        shiftDate(loaded.shift.startsAt, loaded.shift.endsAt);
         const existing = await tx.work_reports.findUnique({
           where: { shiftAssignmentId: loaded.assignment.id },
           select: { id: true },
@@ -1053,7 +1086,11 @@ export const workReportService = {
           });
         }
 
-        const measures = measuresFrom(date, input);
+        const measures = measuresFromAssignment(
+          loaded.shift.startsAt,
+          loaded.shift.endsAt,
+          input,
+        );
         const created = await tx.work_reports.create({
           data: {
             shiftAssignment: { connect: { id: loaded.assignment.id } },
@@ -1079,7 +1116,7 @@ export const workReportService = {
     }
   },
 
-  updateMine: async (id: string, input: UpdateWorkReportInput) => {
+  updateMine: async (id: string, input: UpdateMemberWorkReportInput) => {
     const member = await requireMember();
 
     try {
@@ -1112,8 +1149,12 @@ export const workReportService = {
           throw new HTTPException(409, { message: "This report can no longer be edited." });
         }
 
-        const date = shiftDate(loaded.shift.startsAt, loaded.shift.endsAt);
-        const measures = measuresFrom(date, input);
+        shiftDate(loaded.shift.startsAt, loaded.shift.endsAt);
+        const measures = measuresFromAssignment(
+          loaded.shift.startsAt,
+          loaded.shift.endsAt,
+          input,
+        );
         const resubmit = current.status === "rejected";
         const updated = await tx.work_reports.updateMany({
           where: {

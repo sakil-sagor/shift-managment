@@ -6,6 +6,11 @@ import {
 } from "@/app/api/features/work-reports/workReportService";
 import { getSession } from "@/lib/auth";
 import {
+  decryptGlovoPassword,
+  GlovoCredentialDecryptError,
+  GlovoCredentialKeyError,
+} from "@/lib/glovo-credentials";
+import {
   addCalendarDays,
   dateOnlyToUtcDate,
   formatMadrid,
@@ -29,8 +34,10 @@ import type {
   AssignmentListQuery,
   AssignmentSummaryShift,
   DecisionBody,
+  GlovoPassReveal,
   MemberAssignment,
   MemberAssignmentListQuery,
+  MemberAssignmentReportStatus,
   MemberShift,
   MemberWeekDetail,
   MemberWeekListQuery,
@@ -81,7 +88,24 @@ const assignmentInclude = {
       status: true,
     },
   },
+  workReport: {
+    select: {
+      id: true,
+      status: true,
+    },
+  },
 } as const;
+
+function isMemberReportStatus(
+  value: string,
+): value is MemberAssignmentReportStatus {
+  return (
+    value === "draft" ||
+    value === "submitted" ||
+    value === "accepted" ||
+    value === "rejected"
+  );
+}
 
 type AssignmentRecord = Prisma.shift_assignmentsGetPayload<{
   include: typeof assignmentInclude;
@@ -779,6 +803,11 @@ function mapMember(row: AssignmentRecord): MemberAssignment {
     throw new HTTPException(500, { message: "Internal server error" });
   }
 
+  const reportStatus =
+    row.workReport && isMemberReportStatus(row.workReport.status)
+      ? row.workReport.status
+      : null;
+
   return {
     id: row.id,
     shiftId: row.shiftId,
@@ -791,6 +820,8 @@ function mapMember(row: AssignmentRecord): MemberAssignment {
     requestedAt: row.requestedAt.toISOString(),
     reviewedAt: row.reviewedAt ? row.reviewedAt.toISOString() : null,
     decisionNote: row.decisionNote,
+    reportId: row.workReport?.id ?? null,
+    reportStatus,
   };
 }
 
@@ -1635,5 +1666,96 @@ export const assignmentService = {
     } catch (error) {
       rethrowAssignmentError(error);
     }
+  },
+
+  revealGlovoPass: async (assignmentId: string): Promise<GlovoPassReveal> => {
+    const member = await requireMember();
+
+    const assignment = await prisma.shift_assignments.findUnique({
+      where: { id: assignmentId },
+      select: {
+        id: true,
+        status: true,
+        memberProfileId: true,
+        shiftId: true,
+        glovoAccountId: true,
+        shift: {
+          select: {
+            glovoAccount: {
+              select: {
+                id: true,
+                status: true,
+                loginUsername: true,
+                credentialCiphertext: true,
+              },
+            },
+          },
+        },
+      },
+    });
+
+    if (!assignment || assignment.memberProfileId !== member.profileId) {
+      throw new HTTPException(404, { message: "Assignment not found" });
+    }
+
+    if (assignment.status !== AssignmentStatus.approved) {
+      throw new HTTPException(403, {
+        message: "Glovo credentials are available only for approved assignments.",
+      });
+    }
+
+    const account = assignment.shift.glovoAccount;
+
+    if (account.status !== "active") {
+      throw new HTTPException(409, {
+        message: "This Glovo account is inactive.",
+      });
+    }
+
+    if (!account.loginUsername || !account.credentialCiphertext) {
+      throw new HTTPException(404, {
+        message: "Glovo credentials are not configured for this account.",
+      });
+    }
+
+    let password: string;
+
+    try {
+      password = decryptGlovoPassword(account.credentialCiphertext);
+    } catch (error) {
+      if (error instanceof GlovoCredentialKeyError) {
+        throw new HTTPException(503, {
+          message: "Glovo credential key is not configured",
+        });
+      }
+
+      if (error instanceof GlovoCredentialDecryptError) {
+        throw new HTTPException(500, {
+          message: "Glovo credential could not be decrypted",
+        });
+      }
+
+      throw error;
+    }
+
+    await prisma.audit_logs.create({
+      data: {
+        actorUserId: member.userId,
+        action: "glovo_account.credentials_revealed",
+        entityType: "glovo_accounts",
+        entityId: account.id,
+        after: {
+          glovoAccountId: account.id,
+          shiftId: assignment.shiftId,
+          assignmentId: assignment.id,
+          loginUsername: account.loginUsername,
+        },
+      },
+    });
+
+    return {
+      loginUsername: account.loginUsername,
+      password,
+    };
   },
 };

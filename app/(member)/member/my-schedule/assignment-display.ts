@@ -3,25 +3,27 @@ import type {
   MemberAssignment,
 } from "@/schema/assignmentSchema";
 
-export type AssignmentDisplayStatus = AssignmentStatusName | "completed";
+export type AssignmentDisplayStatus = "requested" | "approved";
 
-export function isAssignmentCompleted(assignment: MemberAssignment): boolean {
-  if (assignment.status !== "approved") {
-    return false;
-  }
+const VISIBLE_ASSIGNMENT_STATUSES: ReadonlySet<AssignmentStatusName> = new Set([
+  "requested",
+  "approved",
+]);
 
-  const endsAt = Date.parse(assignment.endsAt);
-  return Number.isFinite(endsAt) && endsAt <= Date.now();
+export function isVisibleMemberAssignment(
+  assignment: MemberAssignment,
+): boolean {
+  return VISIBLE_ASSIGNMENT_STATUSES.has(assignment.status);
 }
 
 export function getAssignmentDisplayStatus(
   assignment: MemberAssignment,
 ): AssignmentDisplayStatus {
-  if (isAssignmentCompleted(assignment)) {
-    return "completed";
+  if (assignment.status === "approved") {
+    return "approved";
   }
 
-  return assignment.status;
+  return "requested";
 }
 
 export function formatShiftTimeRange(

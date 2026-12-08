@@ -3,19 +3,23 @@ import { AppValidationError } from "@api/lib/errorHandler";
 import { validateInput } from "@api/lib/validateInput";
 import {
   adminReportListQuerySchema,
+  createMemberWorkReportSchema,
   createWorkReportSchema,
   memberPerformanceQuerySchema,
   memberReportListQuerySchema,
   performanceQuerySchema,
   rejectWorkReportSchema,
+  updateMemberWorkReportSchema,
   updateWorkReportSchema,
   workReportIdSchema,
   type AdminReportListQuery,
+  type CreateMemberWorkReportInput,
   type CreateWorkReportInput,
   type MemberPerformanceQuery,
   type MemberReportListQuery,
   type PerformanceQuery,
   type RejectWorkReportInput,
+  type UpdateMemberWorkReportInput,
   type UpdateWorkReportInput,
 } from "@/schema/workReportSchema";
 import { Hono } from "hono";
@@ -93,9 +97,9 @@ app.post("/mine", requiresAuth, async (c) => {
   rejectShiftDateFields(raw);
   const body = (await validateInput({
     type: "form",
-    schema: createWorkReportSchema,
+    schema: createMemberWorkReportSchema,
     data: raw,
-  })) as CreateWorkReportInput;
+  })) as CreateMemberWorkReportInput;
   return c.json(await workReportService.createMine(body), 201);
 });
 
@@ -113,9 +117,9 @@ app.put("/mine/:id", requiresAuth, async (c) => {
   rejectShiftDateFields(raw);
   const body = (await validateInput({
     type: "form",
-    schema: updateWorkReportSchema,
+    schema: updateMemberWorkReportSchema,
     data: raw,
-  })) as UpdateWorkReportInput;
+  })) as UpdateMemberWorkReportInput;
   return c.json(await workReportService.updateMine(params.id, body));
 });
 

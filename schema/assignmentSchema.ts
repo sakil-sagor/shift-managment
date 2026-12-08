@@ -263,6 +263,12 @@ export type MemberWeekDetail = MemberWeekSummary & {
   shifts: MemberShift[];
 };
 
+export type MemberAssignmentReportStatus =
+  | "draft"
+  | "submitted"
+  | "accepted"
+  | "rejected";
+
 export type MemberAssignment = {
   id: string;
   shiftId: string;
@@ -280,4 +286,11 @@ export type MemberAssignment = {
   requestedAt: string;
   reviewedAt: string | null;
   decisionNote: string | null;
+  reportId: string | null;
+  reportStatus: MemberAssignmentReportStatus | null;
+};
+
+export type GlovoPassReveal = {
+  loginUsername: string;
+  password: string;
 };

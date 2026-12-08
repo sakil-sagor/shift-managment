@@ -79,4 +79,17 @@ app.patch("/assignments/:id/cancel", requiresAuth, async (c) => {
   return c.json(await memberShiftService.cancel(params.id));
 });
 
+/*
+  @route    GET: /member-shifts/assignments/:id/glovo-pass
+  @access   member (approved assignment owner)
+*/
+app.get("/assignments/:id/glovo-pass", requiresAuth, async (c) => {
+  const params = (await validateInput({
+    type: "param",
+    schema: assignmentIdSchema,
+    data: c.req.param(),
+  })) as { id: string };
+  return c.json(await memberShiftService.revealGlovoPass(params.id));
+});
+
 export default app;
