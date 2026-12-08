@@ -17,25 +17,13 @@ CREATE TYPE "ShiftStatus" AS ENUM ('scheduled', 'cancelled');
 CREATE TYPE "AssignmentStatus" AS ENUM ('requested', 'approved', 'rejected', 'cancelled');
 
 -- CreateEnum
-CREATE TYPE "WorkReportStatus" AS ENUM ('submitted', 'accepted', 'rejected');
-
--- CreateEnum
-CREATE TYPE "DistributionMethod" AS ENUM ('equal', 'hours', 'custom');
-
--- CreateEnum
-CREATE TYPE "FinancialPeriodStatus" AS ENUM ('open', 'calculated', 'posted', 'voided');
+CREATE TYPE "WorkReportStatus" AS ENUM ('draft', 'submitted', 'accepted', 'rejected');
 
 -- CreateEnum
 CREATE TYPE "FundKind" AS ENUM ('rental', 'reserve', 'maintenance', 'remaining');
 
 -- CreateEnum
-CREATE TYPE "LedgerEntryType" AS ENUM ('rental_allocation', 'reserve_allocation', 'maintenance_allocation', 'remaining_allocation', 'remaining_distribution_debit', 'profit_distribution', 'settlement_debit', 'settlement_reversal', 'expense_debit', 'expense_reversal', 'rental_allocation_reversal', 'reserve_allocation_reversal', 'maintenance_allocation_reversal', 'remaining_allocation_reversal', 'remaining_distribution_reversal', 'profit_distribution_reversal');
-
--- CreateEnum
-CREATE TYPE "SettlementStatus" AS ENUM ('pending', 'posted', 'voided');
-
--- CreateEnum
-CREATE TYPE "SettlementMethod" AS ENUM ('cash', 'bank', 'transfer', 'other');
+CREATE TYPE "LedgerEntryType" AS ENUM ('rental_allocation', 'reserve_allocation', 'maintenance_allocation', 'remaining_allocation', 'remaining_distribution_debit', 'rental_allocation_reversal', 'reserve_allocation_reversal', 'maintenance_allocation_reversal', 'remaining_allocation_reversal', 'remaining_distribution_reversal');
 
 -- CreateEnum
 CREATE TYPE "ProxyPaymentStatus" AS ENUM ('pending', 'paid', 'voided');
@@ -120,23 +108,6 @@ CREATE TABLE "glovo_accounts" (
 );
 
 -- CreateTable
-CREATE TABLE "financial_rules" (
-    "id" TEXT NOT NULL,
-    "glovoAccountId" TEXT NOT NULL,
-    "version" INTEGER NOT NULL,
-    "name" TEXT NOT NULL,
-    "rentalShareBps" INTEGER NOT NULL,
-    "reserveShareBps" INTEGER NOT NULL,
-    "maintenanceShareBps" INTEGER NOT NULL,
-    "remainingShareBps" INTEGER NOT NULL,
-    "effectiveFrom" TIMESTAMPTZ(3) NOT NULL,
-    "createdByUserId" TEXT NOT NULL,
-    "createdAt" TIMESTAMPTZ(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
-
-    CONSTRAINT "financial_rules_pkey" PRIMARY KEY ("id")
-);
-
--- CreateTable
 CREATE TABLE "member_profiles" (
     "id" TEXT NOT NULL,
     "userId" TEXT NOT NULL,
@@ -209,6 +180,7 @@ CREATE TABLE "shift_assignments" (
     "shiftId" TEXT NOT NULL,
     "memberProfileId" TEXT,
     "proxyWorkerId" TEXT,
+    "hourlyRateCents" INTEGER,
     "assigneeKey" TEXT NOT NULL,
     "glovoAccountId" TEXT NOT NULL,
     "startsAt" TIMESTAMPTZ(3) NOT NULL,
@@ -228,8 +200,6 @@ CREATE TABLE "shift_assignments" (
 CREATE TABLE "work_reports" (
     "id" TEXT NOT NULL,
     "shiftAssignmentId" TEXT NOT NULL,
-    "financialRuleId" TEXT,
-    "financialPeriodId" TEXT,
     "actualStartsAt" TIMESTAMPTZ(3) NOT NULL,
     "actualEndsAt" TIMESTAMPTZ(3) NOT NULL,
     "minutesWorked" INTEGER NOT NULL,
@@ -238,14 +208,10 @@ CREATE TABLE "work_reports" (
     "grossEarningsCents" INTEGER,
     "tipsCents" INTEGER,
     "reportedExpenseCents" INTEGER,
-    "rentalCents" INTEGER,
-    "reserveCents" INTEGER,
-    "maintenanceCents" INTEGER,
-    "remainingCents" INTEGER,
     "status" "WorkReportStatus" NOT NULL DEFAULT 'submitted',
     "notes" TEXT,
     "reviewNote" TEXT,
-    "submittedAt" TIMESTAMPTZ(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "submittedAt" TIMESTAMPTZ(3),
     "reviewedAt" TIMESTAMPTZ(3),
     "reviewedByUserId" TEXT,
     "createdAt" TIMESTAMPTZ(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -267,66 +233,13 @@ CREATE TABLE "work_report_revisions" (
     "grossEarningsCents" INTEGER,
     "tipsCents" INTEGER,
     "reportedExpenseCents" INTEGER,
-    "rentalCents" INTEGER,
-    "reserveCents" INTEGER,
-    "maintenanceCents" INTEGER,
-    "remainingCents" INTEGER,
     "status" "WorkReportStatus" NOT NULL,
     "notes" TEXT,
     "reviewNote" TEXT,
-    "financialRuleId" TEXT,
     "editedByUserId" TEXT,
     "createdAt" TIMESTAMPTZ(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
 
     CONSTRAINT "work_report_revisions_pkey" PRIMARY KEY ("id")
-);
-
--- CreateTable
-CREATE TABLE "financial_periods" (
-    "id" TEXT NOT NULL,
-    "glovoAccountId" TEXT NOT NULL,
-    "startsAt" TIMESTAMPTZ(3) NOT NULL,
-    "endsAt" TIMESTAMPTZ(3) NOT NULL,
-    "status" "FinancialPeriodStatus" NOT NULL DEFAULT 'open',
-    "distributionMethod" "DistributionMethod" NOT NULL,
-    "remainingPoolCents" INTEGER,
-    "totalApprovedMinutes" INTEGER,
-    "eligibleMemberCount" INTEGER,
-    "calculationSnapshot" JSONB,
-    "createdByUserId" TEXT NOT NULL,
-    "postedAt" TIMESTAMPTZ(3),
-    "voidedAt" TIMESTAMPTZ(3),
-    "createdAt" TIMESTAMPTZ(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    "updatedAt" TIMESTAMPTZ(3) NOT NULL,
-
-    CONSTRAINT "financial_periods_pkey" PRIMARY KEY ("id")
-);
-
--- CreateTable
-CREATE TABLE "financial_distribution_allocations" (
-    "id" TEXT NOT NULL,
-    "financialPeriodId" TEXT NOT NULL,
-    "memberProfileId" TEXT NOT NULL,
-    "amountCents" INTEGER NOT NULL,
-    "distributionMethod" "DistributionMethod" NOT NULL,
-    "shareBps" INTEGER,
-    "approvedMinutes" INTEGER,
-    "calculationSnapshot" JSONB NOT NULL,
-    "createdAt" TIMESTAMPTZ(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
-
-    CONSTRAINT "financial_distribution_allocations_pkey" PRIMARY KEY ("id")
-);
-
--- CreateTable
-CREATE TABLE "wallets" (
-    "id" TEXT NOT NULL,
-    "memberProfileId" TEXT NOT NULL,
-    "currency" TEXT NOT NULL DEFAULT 'EUR',
-    "cachedBalanceCents" INTEGER NOT NULL DEFAULT 0,
-    "createdAt" TIMESTAMPTZ(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    "updatedAt" TIMESTAMPTZ(3) NOT NULL,
-
-    CONSTRAINT "wallets_pkey" PRIMARY KEY ("id")
 );
 
 -- CreateTable
@@ -344,14 +257,10 @@ CREATE TABLE "fund_accounts" (
 -- CreateTable
 CREATE TABLE "ledger_entries" (
     "id" TEXT NOT NULL,
-    "walletId" TEXT,
-    "fundAccountId" TEXT,
+    "fundAccountId" TEXT NOT NULL,
     "amountCents" INTEGER NOT NULL,
     "entryType" "LedgerEntryType" NOT NULL,
     "workReportId" TEXT,
-    "distributionAllocationId" TEXT,
-    "paymentSettlementId" TEXT,
-    "expenseId" TEXT,
     "reversesEntryId" TEXT,
     "idempotencyKey" TEXT NOT NULL,
     "memo" TEXT,
@@ -359,24 +268,6 @@ CREATE TABLE "ledger_entries" (
     "createdAt" TIMESTAMPTZ(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
 
     CONSTRAINT "ledger_entries_pkey" PRIMARY KEY ("id")
-);
-
--- CreateTable
-CREATE TABLE "payment_settlements" (
-    "id" TEXT NOT NULL,
-    "walletId" TEXT NOT NULL,
-    "amountCents" INTEGER NOT NULL,
-    "status" "SettlementStatus" NOT NULL DEFAULT 'pending',
-    "method" "SettlementMethod" NOT NULL,
-    "externalReference" TEXT,
-    "notes" TEXT,
-    "postedAt" TIMESTAMPTZ(3),
-    "voidedAt" TIMESTAMPTZ(3),
-    "createdByUserId" TEXT NOT NULL,
-    "createdAt" TIMESTAMPTZ(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    "updatedAt" TIMESTAMPTZ(3) NOT NULL,
-
-    CONSTRAINT "payment_settlements_pkey" PRIMARY KEY ("id")
 );
 
 -- CreateTable
@@ -411,24 +302,6 @@ CREATE TABLE "proxy_payment_events" (
     "createdAt" TIMESTAMPTZ(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
 
     CONSTRAINT "proxy_payment_events_pkey" PRIMARY KEY ("id")
-);
-
--- CreateTable
-CREATE TABLE "expenses" (
-    "id" TEXT NOT NULL,
-    "glovoAccountId" TEXT,
-    "category" TEXT NOT NULL,
-    "description" TEXT NOT NULL,
-    "amountCents" INTEGER NOT NULL,
-    "incurredAt" TIMESTAMPTZ(3) NOT NULL,
-    "evidenceReference" TEXT,
-    "fundAccountId" TEXT,
-    "proxyPaymentId" TEXT,
-    "createdByUserId" TEXT NOT NULL,
-    "createdAt" TIMESTAMPTZ(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    "updatedAt" TIMESTAMPTZ(3) NOT NULL,
-
-    CONSTRAINT "expenses_pkey" PRIMARY KEY ("id")
 );
 
 -- CreateTable
@@ -468,15 +341,6 @@ CREATE UNIQUE INDEX "glovo_accounts_loginUsername_key" ON "glovo_accounts"("logi
 
 -- CreateIndex
 CREATE INDEX "glovo_accounts_status_idx" ON "glovo_accounts"("status");
-
--- CreateIndex
-CREATE INDEX "financial_rules_createdByUserId_idx" ON "financial_rules"("createdByUserId");
-
--- CreateIndex
-CREATE UNIQUE INDEX "financial_rules_glovoAccountId_version_key" ON "financial_rules"("glovoAccountId", "version");
-
--- CreateIndex
-CREATE UNIQUE INDEX "financial_rules_glovoAccountId_effectiveFrom_key" ON "financial_rules"("glovoAccountId", "effectiveFrom");
 
 -- CreateIndex
 CREATE UNIQUE INDEX "member_profiles_userId_key" ON "member_profiles"("userId");
@@ -542,12 +406,6 @@ CREATE UNIQUE INDEX "shift_assignments_one_open" ON "shift_assignments"("shiftId
 CREATE UNIQUE INDEX "work_reports_shiftAssignmentId_key" ON "work_reports"("shiftAssignmentId");
 
 -- CreateIndex
-CREATE INDEX "work_reports_financialRuleId_idx" ON "work_reports"("financialRuleId");
-
--- CreateIndex
-CREATE INDEX "work_reports_financialPeriodId_idx" ON "work_reports"("financialPeriodId");
-
--- CreateIndex
 CREATE INDEX "work_reports_status_submittedAt_idx" ON "work_reports"("status", "submittedAt");
 
 -- CreateIndex
@@ -560,28 +418,7 @@ CREATE INDEX "work_reports_actualStartsAt_idx" ON "work_reports"("actualStartsAt
 CREATE INDEX "work_report_revisions_editedByUserId_idx" ON "work_report_revisions"("editedByUserId");
 
 -- CreateIndex
-CREATE INDEX "work_report_revisions_financialRuleId_idx" ON "work_report_revisions"("financialRuleId");
-
--- CreateIndex
 CREATE UNIQUE INDEX "work_report_revisions_workReportId_revisionNumber_key" ON "work_report_revisions"("workReportId", "revisionNumber");
-
--- CreateIndex
-CREATE INDEX "financial_periods_glovoAccountId_startsAt_idx" ON "financial_periods"("glovoAccountId", "startsAt");
-
--- CreateIndex
-CREATE INDEX "financial_periods_status_idx" ON "financial_periods"("status");
-
--- CreateIndex
-CREATE INDEX "financial_periods_createdByUserId_idx" ON "financial_periods"("createdByUserId");
-
--- CreateIndex
-CREATE INDEX "financial_distribution_allocations_memberProfileId_idx" ON "financial_distribution_allocations"("memberProfileId");
-
--- CreateIndex
-CREATE UNIQUE INDEX "financial_distribution_allocations_financialPeriodId_member_key" ON "financial_distribution_allocations"("financialPeriodId", "memberProfileId");
-
--- CreateIndex
-CREATE UNIQUE INDEX "wallets_memberProfileId_key" ON "wallets"("memberProfileId");
 
 -- CreateIndex
 CREATE UNIQUE INDEX "fund_accounts_glovoAccountId_kind_key" ON "fund_accounts"("glovoAccountId", "kind");
@@ -593,34 +430,13 @@ CREATE UNIQUE INDEX "ledger_entries_reversesEntryId_key" ON "ledger_entries"("re
 CREATE UNIQUE INDEX "ledger_entries_idempotencyKey_key" ON "ledger_entries"("idempotencyKey");
 
 -- CreateIndex
-CREATE INDEX "ledger_entries_walletId_postedAt_idx" ON "ledger_entries"("walletId", "postedAt");
-
--- CreateIndex
 CREATE INDEX "ledger_entries_fundAccountId_postedAt_idx" ON "ledger_entries"("fundAccountId", "postedAt");
 
 -- CreateIndex
 CREATE INDEX "ledger_entries_workReportId_idx" ON "ledger_entries"("workReportId");
 
 -- CreateIndex
-CREATE INDEX "ledger_entries_distributionAllocationId_idx" ON "ledger_entries"("distributionAllocationId");
-
--- CreateIndex
-CREATE INDEX "ledger_entries_paymentSettlementId_idx" ON "ledger_entries"("paymentSettlementId");
-
--- CreateIndex
-CREATE INDEX "ledger_entries_expenseId_idx" ON "ledger_entries"("expenseId");
-
--- CreateIndex
 CREATE INDEX "ledger_entries_entryType_postedAt_idx" ON "ledger_entries"("entryType", "postedAt");
-
--- CreateIndex
-CREATE INDEX "payment_settlements_walletId_status_idx" ON "payment_settlements"("walletId", "status");
-
--- CreateIndex
-CREATE INDEX "payment_settlements_createdByUserId_idx" ON "payment_settlements"("createdByUserId");
-
--- CreateIndex
-CREATE INDEX "payment_settlements_status_postedAt_idx" ON "payment_settlements"("status", "postedAt");
 
 -- CreateIndex
 CREATE UNIQUE INDEX "proxy_payments_shiftAssignmentId_key" ON "proxy_payments"("shiftAssignmentId");
@@ -638,21 +454,6 @@ CREATE INDEX "proxy_payment_events_proxyPaymentId_createdAt_idx" ON "proxy_payme
 CREATE INDEX "proxy_payment_events_actorUserId_idx" ON "proxy_payment_events"("actorUserId");
 
 -- CreateIndex
-CREATE UNIQUE INDEX "expenses_proxyPaymentId_key" ON "expenses"("proxyPaymentId");
-
--- CreateIndex
-CREATE INDEX "expenses_glovoAccountId_incurredAt_idx" ON "expenses"("glovoAccountId", "incurredAt");
-
--- CreateIndex
-CREATE INDEX "expenses_fundAccountId_idx" ON "expenses"("fundAccountId");
-
--- CreateIndex
-CREATE INDEX "expenses_createdByUserId_idx" ON "expenses"("createdByUserId");
-
--- CreateIndex
-CREATE INDEX "expenses_category_incurredAt_idx" ON "expenses"("category", "incurredAt");
-
--- CreateIndex
 CREATE INDEX "audit_logs_entityType_entityId_idx" ON "audit_logs"("entityType", "entityId");
 
 -- CreateIndex
@@ -666,12 +467,6 @@ ALTER TABLE "sessions" ADD CONSTRAINT "sessions_userId_fkey" FOREIGN KEY ("userI
 
 -- AddForeignKey
 ALTER TABLE "accounts" ADD CONSTRAINT "accounts_userId_fkey" FOREIGN KEY ("userId") REFERENCES "users"("id") ON DELETE CASCADE ON UPDATE CASCADE;
-
--- AddForeignKey
-ALTER TABLE "financial_rules" ADD CONSTRAINT "financial_rules_glovoAccountId_fkey" FOREIGN KEY ("glovoAccountId") REFERENCES "glovo_accounts"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
-
--- AddForeignKey
-ALTER TABLE "financial_rules" ADD CONSTRAINT "financial_rules_createdByUserId_fkey" FOREIGN KEY ("createdByUserId") REFERENCES "users"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
 
 -- AddForeignKey
 ALTER TABLE "member_profiles" ADD CONSTRAINT "member_profiles_userId_fkey" FOREIGN KEY ("userId") REFERENCES "users"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
@@ -713,43 +508,16 @@ ALTER TABLE "shift_assignments" ADD CONSTRAINT "shift_assignments_reviewedByUser
 ALTER TABLE "work_reports" ADD CONSTRAINT "work_reports_shiftAssignmentId_fkey" FOREIGN KEY ("shiftAssignmentId") REFERENCES "shift_assignments"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
 
 -- AddForeignKey
-ALTER TABLE "work_reports" ADD CONSTRAINT "work_reports_financialRuleId_fkey" FOREIGN KEY ("financialRuleId") REFERENCES "financial_rules"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
-
--- AddForeignKey
-ALTER TABLE "work_reports" ADD CONSTRAINT "work_reports_financialPeriodId_fkey" FOREIGN KEY ("financialPeriodId") REFERENCES "financial_periods"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
-
--- AddForeignKey
 ALTER TABLE "work_reports" ADD CONSTRAINT "work_reports_reviewedByUserId_fkey" FOREIGN KEY ("reviewedByUserId") REFERENCES "users"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
 
 -- AddForeignKey
 ALTER TABLE "work_report_revisions" ADD CONSTRAINT "work_report_revisions_workReportId_fkey" FOREIGN KEY ("workReportId") REFERENCES "work_reports"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
 
 -- AddForeignKey
-ALTER TABLE "work_report_revisions" ADD CONSTRAINT "work_report_revisions_financialRuleId_fkey" FOREIGN KEY ("financialRuleId") REFERENCES "financial_rules"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
-
--- AddForeignKey
 ALTER TABLE "work_report_revisions" ADD CONSTRAINT "work_report_revisions_editedByUserId_fkey" FOREIGN KEY ("editedByUserId") REFERENCES "users"("id") ON DELETE SET NULL ON UPDATE CASCADE;
 
 -- AddForeignKey
-ALTER TABLE "financial_periods" ADD CONSTRAINT "financial_periods_glovoAccountId_fkey" FOREIGN KEY ("glovoAccountId") REFERENCES "glovo_accounts"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
-
--- AddForeignKey
-ALTER TABLE "financial_periods" ADD CONSTRAINT "financial_periods_createdByUserId_fkey" FOREIGN KEY ("createdByUserId") REFERENCES "users"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
-
--- AddForeignKey
-ALTER TABLE "financial_distribution_allocations" ADD CONSTRAINT "financial_distribution_allocations_financialPeriodId_fkey" FOREIGN KEY ("financialPeriodId") REFERENCES "financial_periods"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
-
--- AddForeignKey
-ALTER TABLE "financial_distribution_allocations" ADD CONSTRAINT "financial_distribution_allocations_memberProfileId_fkey" FOREIGN KEY ("memberProfileId") REFERENCES "member_profiles"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
-
--- AddForeignKey
-ALTER TABLE "wallets" ADD CONSTRAINT "wallets_memberProfileId_fkey" FOREIGN KEY ("memberProfileId") REFERENCES "member_profiles"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
-
--- AddForeignKey
 ALTER TABLE "fund_accounts" ADD CONSTRAINT "fund_accounts_glovoAccountId_fkey" FOREIGN KEY ("glovoAccountId") REFERENCES "glovo_accounts"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
-
--- AddForeignKey
-ALTER TABLE "ledger_entries" ADD CONSTRAINT "ledger_entries_walletId_fkey" FOREIGN KEY ("walletId") REFERENCES "wallets"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
 
 -- AddForeignKey
 ALTER TABLE "ledger_entries" ADD CONSTRAINT "ledger_entries_fundAccountId_fkey" FOREIGN KEY ("fundAccountId") REFERENCES "fund_accounts"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
@@ -758,22 +526,7 @@ ALTER TABLE "ledger_entries" ADD CONSTRAINT "ledger_entries_fundAccountId_fkey" 
 ALTER TABLE "ledger_entries" ADD CONSTRAINT "ledger_entries_workReportId_fkey" FOREIGN KEY ("workReportId") REFERENCES "work_reports"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
 
 -- AddForeignKey
-ALTER TABLE "ledger_entries" ADD CONSTRAINT "ledger_entries_distributionAllocationId_fkey" FOREIGN KEY ("distributionAllocationId") REFERENCES "financial_distribution_allocations"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
-
--- AddForeignKey
-ALTER TABLE "ledger_entries" ADD CONSTRAINT "ledger_entries_paymentSettlementId_fkey" FOREIGN KEY ("paymentSettlementId") REFERENCES "payment_settlements"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
-
--- AddForeignKey
-ALTER TABLE "ledger_entries" ADD CONSTRAINT "ledger_entries_expenseId_fkey" FOREIGN KEY ("expenseId") REFERENCES "expenses"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
-
--- AddForeignKey
 ALTER TABLE "ledger_entries" ADD CONSTRAINT "ledger_entries_reversesEntryId_fkey" FOREIGN KEY ("reversesEntryId") REFERENCES "ledger_entries"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
-
--- AddForeignKey
-ALTER TABLE "payment_settlements" ADD CONSTRAINT "payment_settlements_walletId_fkey" FOREIGN KEY ("walletId") REFERENCES "wallets"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
-
--- AddForeignKey
-ALTER TABLE "payment_settlements" ADD CONSTRAINT "payment_settlements_createdByUserId_fkey" FOREIGN KEY ("createdByUserId") REFERENCES "users"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
 
 -- AddForeignKey
 ALTER TABLE "proxy_payments" ADD CONSTRAINT "proxy_payments_proxyWorkerId_fkey" FOREIGN KEY ("proxyWorkerId") REFERENCES "proxy_workers"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
@@ -789,18 +542,6 @@ ALTER TABLE "proxy_payment_events" ADD CONSTRAINT "proxy_payment_events_proxyPay
 
 -- AddForeignKey
 ALTER TABLE "proxy_payment_events" ADD CONSTRAINT "proxy_payment_events_actorUserId_fkey" FOREIGN KEY ("actorUserId") REFERENCES "users"("id") ON DELETE SET NULL ON UPDATE CASCADE;
-
--- AddForeignKey
-ALTER TABLE "expenses" ADD CONSTRAINT "expenses_glovoAccountId_fkey" FOREIGN KEY ("glovoAccountId") REFERENCES "glovo_accounts"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
-
--- AddForeignKey
-ALTER TABLE "expenses" ADD CONSTRAINT "expenses_fundAccountId_fkey" FOREIGN KEY ("fundAccountId") REFERENCES "fund_accounts"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
-
--- AddForeignKey
-ALTER TABLE "expenses" ADD CONSTRAINT "expenses_proxyPaymentId_fkey" FOREIGN KEY ("proxyPaymentId") REFERENCES "proxy_payments"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
-
--- AddForeignKey
-ALTER TABLE "expenses" ADD CONSTRAINT "expenses_createdByUserId_fkey" FOREIGN KEY ("createdByUserId") REFERENCES "users"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
 
 -- AddForeignKey
 ALTER TABLE "audit_logs" ADD CONSTRAINT "audit_logs_actorUserId_fkey" FOREIGN KEY ("actorUserId") REFERENCES "users"("id") ON DELETE SET NULL ON UPDATE CASCADE;
