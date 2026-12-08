@@ -19,6 +19,8 @@ import {
 } from "lucide-react";
 import { useQuery } from "@tanstack/react-query";
 
+import { UserMatrix } from "./user-matrix";
+
 // UserDetails component
 const UserDetails = ({ id }: { id: string }) => {
   const router = useRouter();
@@ -103,6 +105,8 @@ const UserDetails = ({ id }: { id: string }) => {
           </div>
         )}
       </div>
+
+      <UserMatrix id={id} />
 
       <div className="mt-5 rounded-lg border bg-white p-5">
         <div className="flex items-center justify-between">

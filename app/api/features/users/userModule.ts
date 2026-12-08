@@ -1,4 +1,8 @@
 import { paginationQuerySchema } from "@/schema/paginationSchema";
+import {
+  userMatrixQuerySchema,
+  type UserMatrixQuery,
+} from "@/schema/userSchema";
 import { requiresAdmin, requiresAuth } from "@api/lib/authHandler";
 import { validateInput } from "@api/lib/validateInput";
 import { Hono } from "hono";
@@ -78,6 +82,33 @@ app.put("/me", requiresAuth, async (c) => {
 //   const result = await userService.getLeaderboard(validatedQuery);
 //   return c.json(result);
 // });
+
+/*
+  @route    GET: /users/:id/matrix
+  @access   private (admin)
+  @desc     Per-user completed/upcoming shift matrix
+*/
+app.get("/:id/matrix", requiresAdmin, async (c) => {
+  const validatedParam = await validateInput({
+    type: "param",
+    schema: object({
+      id: string().required(),
+    }),
+    data: c.req.param(),
+  });
+
+  const validatedQuery = (await validateInput({
+    type: "query",
+    schema: userMatrixQuerySchema,
+    data: c.req.query(),
+  })) as UserMatrixQuery;
+
+  const result = await userService.getUserMatrix(
+    validatedParam.id,
+    validatedQuery,
+  );
+  return c.json(result);
+});
 
 /*
   @route    GET: /users/:id

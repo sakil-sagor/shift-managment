@@ -1,4 +1,5 @@
-import { InferType, object, string, boolean, mixed, number } from "yup";
+import { isValidDateOnly } from "@/lib/madrid-time";
+import { InferType, boolean, mixed, number, object, string } from "yup";
 
 // User Schema
 export const userSchema = object({
@@ -19,3 +20,53 @@ export const userSchema = object({
 });
 
 export type User = InferType<typeof userSchema>;
+
+const dateField = string()
+  .trim()
+  .required("Date is required")
+  .test("real-date", "Enter a valid date", (value) => {
+    return typeof value === "string" && isValidDateOnly(value);
+  });
+
+export const userMatrixQuerySchema = object({
+  from: dateField,
+  to: dateField,
+  tab: string()
+    .oneOf(["completed", "upcoming"], "Tab must be completed or upcoming")
+    .default("completed"),
+  page: number().integer().min(1).default(1),
+  limit: number().integer().min(1).max(100).default(10),
+}).test("order", "The start date must be on or before the end date.", (value) => {
+  if (!value?.from || !value?.to) {
+    return true;
+  }
+
+  return value.from <= value.to;
+});
+
+export type UserMatrixQuery = InferType<typeof userMatrixQuerySchema>;
+
+export type UserMatrixTab = "completed" | "upcoming";
+
+export type UserMatrixRow = {
+  id: string;
+  date: string;
+  endDate: string;
+  startTime: string;
+  endTime: string;
+  hours: number;
+  incomeCents: number | null;
+  kind: UserMatrixTab;
+  assignmentStatus: string;
+  reportStatus: string | null;
+  glovoAccountLabel: string;
+};
+
+export type UserMatrixResponse = {
+  data: UserMatrixRow[];
+  meta: { page: number; limit: number; total: number };
+  profile: {
+    memberProfileId: string | null;
+    proxyWorkerId: string | null;
+  };
+};
