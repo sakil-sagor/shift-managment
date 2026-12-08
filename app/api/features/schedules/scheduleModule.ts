@@ -93,6 +93,21 @@ app.patch("/:id/close", requiresAdmin, async (c) => {
 });
 
 /*
+  @route    DELETE: /schedules/:id
+  @access   admin
+  @desc     Delete a draft schedule
+*/
+app.delete("/:id", requiresAdmin, async (c) => {
+  const params = (await validateInput({
+    type: "param",
+    schema: scheduleIdSchema,
+    data: c.req.param(),
+  })) as { id: string };
+  const result = await scheduleService.deleteSchedule(params.id);
+  return c.json(result);
+});
+
+/*
   @route    POST: /schedules/:id/shifts
   @access   admin
   @desc     Add a shift to a draft or published schedule

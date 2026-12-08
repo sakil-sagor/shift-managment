@@ -98,6 +98,7 @@ const ScheduleEditor = ({ id }: { id: string }) => {
   const [deleteShift, setDeleteShift] = useState<ScheduleShift | null>(null);
   const [confirmPublish, setConfirmPublish] = useState(false);
   const [confirmClose, setConfirmClose] = useState(false);
+  const [confirmDelete, setConfirmDelete] = useState(false);
   const [unassignedOnly, setUnassignedOnly] = useState(false);
   const [staffingShiftId, setStaffingShiftId] = useState<string | null>(null);
 
@@ -234,6 +235,23 @@ const ScheduleEditor = ({ id }: { id: string }) => {
     },
   });
 
+  const deleteSchedule = useMutation({
+    mutationFn: () =>
+      requestJson<{ id: string; deleted: true }>(`${schedulesQueryPrefix}/${id}`, {
+        method: "DELETE",
+      }),
+    retry: 0,
+    onSuccess: async () => {
+      toast.success("Schedule deleted");
+      setConfirmDelete(false);
+      await invalidateScheduleQueries(queryClient);
+      router.push("/dashboard/schedules");
+    },
+    onError: (mutationError: Error) => {
+      toast.error(mutationError.message);
+    },
+  });
+
   const schedule = scheduleQuery.data;
   const editable =
     schedule?.status === "draft" || schedule?.status === "published";
@@ -243,7 +261,8 @@ const ScheduleEditor = ({ id }: { id: string }) => {
     saveShift.isPending ||
     removeShift.isPending ||
     publishSchedule.isPending ||
-    closeSchedule.isPending;
+    closeSchedule.isPending ||
+    deleteSchedule.isPending;
   const dates = schedule ? weekDates(schedule.weekStart) : [];
   const accountOptions = accountOptionsFor(accountsQuery.data ?? [], shiftDialog);
 
@@ -437,13 +456,23 @@ const ScheduleEditor = ({ id }: { id: string }) => {
 
               <div className="flex flex-wrap gap-3 xl:justify-end">
                 {schedule.status === "draft" ? (
-                  <Button
-                    type="button"
-                    disabled={busy || scheduledShiftCount === 0}
-                    onClick={() => setConfirmPublish(true)}
-                  >
-                    Publish week
-                  </Button>
+                  <>
+                    <Button
+                      type="button"
+                      variant="destructive"
+                      disabled={busy}
+                      onClick={() => setConfirmDelete(true)}
+                    >
+                      Delete schedule
+                    </Button>
+                    <Button
+                      type="button"
+                      disabled={busy || scheduledShiftCount === 0}
+                      onClick={() => setConfirmPublish(true)}
+                    >
+                      Publish week
+                    </Button>
+                  </>
                 ) : null}
                 {schedule.status === "published" ? (
                   <Button
@@ -967,6 +996,35 @@ const ScheduleEditor = ({ id }: { id: string }) => {
             onClick={() => closeSchedule.mutate()}
           >
             Close week
+          </Button>
+        </div>
+      </Modal>
+
+      <Modal
+        title="Delete schedule"
+        isOpen={confirmDelete}
+        isPending={deleteSchedule.isPending}
+        onClose={() => setConfirmDelete(false)}
+      >
+        <p className="mb-5 text-sm text-muted-foreground">
+          Delete this draft schedule and all of its shifts? This cannot be
+          undone. Published and closed schedules cannot be deleted.
+        </p>
+        <div className="flex justify-end gap-3 py-5">
+          <Button
+            type="button"
+            variant="secondary"
+            onClick={() => setConfirmDelete(false)}
+          >
+            Cancel
+          </Button>
+          <Button
+            type="button"
+            variant="destructive"
+            isLoading={deleteSchedule.isPending}
+            onClick={() => deleteSchedule.mutate()}
+          >
+            Delete schedule
           </Button>
         </div>
       </Modal>

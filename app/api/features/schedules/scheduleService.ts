@@ -667,6 +667,41 @@ export const scheduleService = {
     }
   },
 
+  deleteSchedule: async (id: string) => {
+    const actorUserId = await requireActorId();
+
+    try {
+      return await prisma.$transaction(async (tx) => {
+        const week = await lockWeek(tx, id);
+
+        if (week.status !== ScheduleWeekStatus.draft) {
+          throw new HTTPException(409, {
+            message: "Only a draft schedule can be deleted",
+          });
+        }
+
+        await tx.shifts.deleteMany({ where: { scheduleWeekId: week.id } });
+        await tx.schedule_weeks.delete({ where: { id: week.id } });
+        await writeAudit(tx, {
+          actorUserId,
+          action: "schedule_week.delete",
+          entityType: "schedule_weeks",
+          entityId: week.id,
+          before: weekAudit(week),
+          after: { deleted: true },
+        });
+
+        return {
+          id: week.id,
+          weekStart: week.weekStart,
+          deleted: true as const,
+        };
+      });
+    } catch (error) {
+      throwTimeError(error);
+    }
+  },
+
   createShift: async (scheduleId: string, input: CreateShiftInput) => {
     const actorUserId = await requireActorId();
 
