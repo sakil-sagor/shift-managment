@@ -1,4 +1,15 @@
-import { Bike, CalendarDays, Home, IdCard, LayoutGrid, UsersRound } from "lucide-react";
+import {
+  Bike,
+  CalendarDays,
+  ClipboardList,
+  HardHat,
+  Home,
+  IdCard,
+  Landmark,
+  LayoutGrid,
+  ScrollText,
+  UsersRound,
+} from "lucide-react";
 import MenuItem from "./menu-item";
 
 const SidebarMenu = () => {
@@ -32,6 +43,31 @@ const SidebarMenu = () => {
       title: "Schedules",
       icon: <CalendarDays className="icon" />,
       url: "/dashboard/schedules",
+    },
+    {
+      title: "Proxy workers",
+      icon: <HardHat className="icon" />,
+      url: "/dashboard/proxy-workers",
+    },
+    {
+      title: "Work reports",
+      icon: <ClipboardList className="icon" />,
+      url: "/dashboard/work-reports",
+    },
+    {
+      title: "Funds",
+      icon: <Landmark className="icon" />,
+      url: "/dashboard/funds",
+    },
+    {
+      title: "Proxy payments",
+      icon: <HardHat className="icon" />,
+      url: "/dashboard/proxy-payments",
+    },
+    {
+      title: "Audit log",
+      icon: <ScrollText className="icon" />,
+      url: "/dashboard/audit-logs",
     },
   ];
 

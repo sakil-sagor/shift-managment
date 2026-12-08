@@ -109,6 +109,37 @@ export function weekDates(weekStart: string): string[] {
   return Array.from({ length: 7 }, (_, index) => addCalendarDays(weekStart, index));
 }
 
+export function madridToday(now: Date = new Date()): string {
+  return formatMadrid(now).date;
+}
+
+export function madridWeekRange(day: string): { from: string; to: string } {
+  const calendar = parseDateOnly(day);
+
+  if (!calendar) {
+    throw new MadridTimeError("invalid", "Enter a valid date.");
+  }
+
+  const weekday = new Date(Date.UTC(calendar.year, calendar.month - 1, calendar.day)).getUTCDay();
+  const daysSinceMonday = weekday === 0 ? 6 : weekday - 1;
+  const from = addCalendarDays(day, -daysSinceMonday);
+
+  return { from, to: addCalendarDays(from, 6) };
+}
+
+export function madridMonthRange(day: string): { from: string; to: string } {
+  const calendar = parseDateOnly(day);
+
+  if (!calendar) {
+    throw new MadridTimeError("invalid", "Enter a valid date.");
+  }
+
+  const from = `${calendar.year}-${pad(calendar.month)}-01`;
+  const lastDay = new Date(Date.UTC(calendar.year, calendar.month, 0)).getUTCDate();
+
+  return { from, to: `${calendar.year}-${pad(calendar.month)}-${pad(lastDay)}` };
+}
+
 export function formatCalendarDate(value: string): string {
   return new Intl.DateTimeFormat("en-GB", {
     day: "2-digit",
@@ -314,20 +345,36 @@ export function resolveShiftRange(input: {
     throw new MadridTimeError("invalid", "Enter a valid start and end time.");
   }
 
+  if (endTime <= startTime) {
+    throw new MadridTimeError(
+      "invalid",
+      "End time must be after start time on the same Europe/Madrid date. 00:00 belongs to the next day.",
+    );
+  }
+
   const startsAt = madridLocalToUtc(input.date, startTime);
-  const endDate = endTime <= startTime ? addCalendarDays(input.date, 1) : input.date;
+  const endDate = input.date;
   const endsAt = madridLocalToUtc(endDate, endTime);
   const bounds = weekBounds(input.weekStart);
+  const startMadrid = formatMadrid(startsAt);
+  const endMadrid = formatMadrid(endsAt);
+
+  if (
+    startMadrid.date !== input.date ||
+    endMadrid.date !== input.date ||
+    endsAt <= startsAt
+  ) {
+    throw new MadridTimeError(
+      "invalid",
+      "Start and end must fall on the same Europe/Madrid date.",
+    );
+  }
 
   if (startsAt < bounds.start || endsAt > bounds.end) {
     throw new MadridTimeError(
       "outside-week",
       "The shift must end before the next Monday at 00:00 Europe/Madrid.",
     );
-  }
-
-  if (endsAt <= startsAt) {
-    throw new MadridTimeError("invalid", "End time must be after start time.");
   }
 
   return {
@@ -347,16 +394,18 @@ export function assertInstantInsideWeek(
 ): void {
   const bounds = weekBounds(weekStart);
   const start = formatMadrid(startsAt);
+  const end = formatMadrid(endsAt);
 
   if (
     startsAt < bounds.start ||
     endsAt > bounds.end ||
     endsAt <= startsAt ||
+    start.date !== end.date ||
     !weekDates(weekStart).includes(start.date)
   ) {
     throw new MadridTimeError(
       "outside-week",
-      "The shift must start and end inside this schedule week.",
+      "The shift must start and end on the same date inside this schedule week.",
     );
   }
 }

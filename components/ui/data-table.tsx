@@ -19,6 +19,7 @@ import {
 } from "@tanstack/react-table";
 import { AnimatePresence, motion } from "framer-motion";
 import { ChevronLeft, ChevronRight } from "lucide-react";
+import { useRouter } from "next/navigation";
 import * as React from "react";
 import Spinner from "./spinner";
 
@@ -32,6 +33,7 @@ interface DataTableProps<TData, TValue> {
     pageSize: number;
   };
   onPaginationChange: OnChangeFn<PaginationState>;
+  getRowHref?: (row: TData) => string;
 }
 
 export const DataTable = <TData, TValue>({
@@ -40,7 +42,9 @@ export const DataTable = <TData, TValue>({
   isPending = false,
   pagination,
   onPaginationChange,
+  getRowHref,
 }: DataTableProps<TData, TValue>) => {
+  const router = useRouter();
   // Row selection state
   const [rowSelection, setRowSelection] = React.useState({});
 
@@ -133,25 +137,62 @@ export const DataTable = <TData, TValue>({
                 <td colSpan={columns.length} className="h-40"></td>
               </tr>
             ) : table.getRowModel().rows.length ? (
-              table.getRowModel().rows.map((row) => (
-                <tr
-                  key={row.id}
-                  className="border-b transition-colors hover:bg-muted/50 data-[state=selected]:bg-muted/50"
-                  data-state={row.getIsSelected() && "selected"}
-                >
-                  {row.getVisibleCells().map((cell) => (
-                    <td
-                      key={cell.id}
-                      className="max-w-[230px] truncate px-6 py-3.5 text-sm"
-                    >
-                      {flexRender(
-                        cell.column.columnDef.cell,
-                        cell.getContext(),
-                      )}
-                    </td>
-                  ))}
-                </tr>
-              ))
+              table.getRowModel().rows.map((row) => {
+                const href = getRowHref?.(row.original);
+
+                return (
+                  <tr
+                    key={row.id}
+                    className={
+                      href
+                        ? "cursor-pointer border-b transition-colors hover:bg-muted/50 data-[state=selected]:bg-muted/50"
+                        : "border-b transition-colors hover:bg-muted/50 data-[state=selected]:bg-muted/50"
+                    }
+                    data-state={row.getIsSelected() && "selected"}
+                    tabIndex={href ? 0 : undefined}
+                    role={href ? "link" : undefined}
+                    onClick={
+                      href
+                        ? (event) => {
+                            const target = event.target as HTMLElement;
+                            if (target.closest("a, button, input, select, textarea")) {
+                              return;
+                            }
+
+                            if (event.metaKey || event.ctrlKey) {
+                              window.open(href, "_blank", "noopener,noreferrer");
+                              return;
+                            }
+
+                            router.push(href);
+                          }
+                        : undefined
+                    }
+                    onKeyDown={
+                      href
+                        ? (event) => {
+                            if (event.key === "Enter" || event.key === " ") {
+                              event.preventDefault();
+                              router.push(href);
+                            }
+                          }
+                        : undefined
+                    }
+                  >
+                    {row.getVisibleCells().map((cell) => (
+                      <td
+                        key={cell.id}
+                        className="max-w-[230px] truncate px-6 py-3.5 text-sm"
+                      >
+                        {flexRender(
+                          cell.column.columnDef.cell,
+                          cell.getContext(),
+                        )}
+                      </td>
+                    ))}
+                  </tr>
+                );
+              })
             ) : (
               <tr>
                 <td

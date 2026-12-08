@@ -51,19 +51,27 @@ function Button({
     asChild?: boolean;
     isLoading?: boolean;
   }) {
-  const Comp = asChild ? Slot : "button";
+  const classNames = cn(buttonVariants({ variant, size, className }));
+
+  if (asChild) {
+    return (
+      <Slot data-slot="button" className={classNames} {...props}>
+        {children}
+      </Slot>
+    );
+  }
 
   return (
-    <Comp
+    <button
       data-slot="button"
-      className={cn(buttonVariants({ variant, size, className }))}
+      className={classNames}
       disabled={disabled || isLoading}
       aria-busy={isLoading || undefined}
       {...props}
     >
-      {!asChild && isLoading ? <Spinner className="size-4" /> : null}
+      {isLoading ? <Spinner className="size-4" /> : null}
       {children}
-    </Comp>
+    </button>
   );
 }
 
