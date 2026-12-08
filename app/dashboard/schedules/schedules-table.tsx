@@ -4,12 +4,6 @@ import { ScheduleStatusBadge } from "@/app/dashboard/schedules/schedule-status";
 import { Button } from "@/components/ui/button";
 import { DataTable } from "@/components/ui/data-table";
 import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
-import {
   Form,
   FormControl,
   FormField,
@@ -20,8 +14,8 @@ import {
 } from "@/components/ui/form";
 import { Input } from "@/components/ui/input";
 import { Modal } from "@/components/ui/modal";
-import { formatDateTime } from "@/lib/date-format";
 import type { PaginatedData } from "@/lib/dataTypes";
+import { formatDateTime } from "@/lib/date-format";
 import { formatCalendarDate } from "@/lib/madrid-time";
 import {
   createScheduleFormSchema,
@@ -32,7 +26,7 @@ import {
 import { yupResolver } from "@hookform/resolvers/yup";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { ColumnDef, PaginationState } from "@tanstack/react-table";
-import { Eye, MoreVertical, Plus } from "lucide-react";
+import { Eye, Plus } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
@@ -152,21 +146,14 @@ export const SchedulesTable = () => {
       id: "actions",
       header: "",
       cell: ({ row }) => (
-        <DropdownMenu modal={false}>
-          <DropdownMenuTrigger asChild>
-            <Button variant="ghost" size="icon" aria-label="Schedule actions">
-              <MoreVertical />
-            </Button>
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="end" className="w-40">
-            <DropdownMenuItem asChild>
-              <Link href={`/dashboard/schedules/${row.original.id}`}>
-                <Eye />
-                View
-              </Link>
-            </DropdownMenuItem>
-          </DropdownMenuContent>
-        </DropdownMenu>
+        <Link
+          className="inline-flex items-center gap-2 text-sm font-medium underline-offset-4 hover:underline"
+          href={`/dashboard/schedules/${row.original.id}`}
+          onClick={(event) => event.stopPropagation()}
+        >
+          <Eye className="size-4" />
+          <span>View</span>
+        </Link>
       ),
     },
   ];
@@ -228,6 +215,7 @@ export const SchedulesTable = () => {
           isPending={isPending}
           pagination={pagination}
           onPaginationChange={setPagination}
+          getRowHref={(row) => `/dashboard/schedules/${row.id}`}
         />
       </div>
 
