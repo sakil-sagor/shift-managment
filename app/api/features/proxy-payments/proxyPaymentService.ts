@@ -357,7 +357,6 @@ export const proxyPaymentService = {
         await setActor(tx, actorUserId);
         const current = await tx.proxy_payments.findUnique({
           where: { id },
-          include: { expense: { select: { id: true } } },
         });
 
         if (!current) {
@@ -366,10 +365,6 @@ export const proxyPaymentService = {
 
         if (current.status === ProxyPaymentStatus.voided) {
           throw new HTTPException(409, { message: "This proxy payment is already voided." });
-        }
-
-        if (current.expense) {
-          throw new HTTPException(409, { message: "Reverse the linked expense before voiding this payment." });
         }
 
         const voidedAt = new Date();

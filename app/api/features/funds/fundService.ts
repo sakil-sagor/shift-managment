@@ -28,17 +28,10 @@ export const fundService = {
   ledger: async (query: LedgerListQuery) => {
     await requireAdminId();
     const { skip, take, page, limit } = getPaginationQuery(query);
-    const filters: Prisma.ledger_entriesWhereInput[] = [];
+    const where: Prisma.ledger_entriesWhereInput = query.glovoAccountId
+      ? { fundAccount: { glovoAccountId: query.glovoAccountId } }
+      : {};
 
-    if (query.walletId) {
-      filters.push({ walletId: query.walletId });
-    }
-
-    if (query.glovoAccountId) {
-      filters.push({ fundAccount: { glovoAccountId: query.glovoAccountId } });
-    }
-
-    const where: Prisma.ledger_entriesWhereInput = filters.length > 0 ? { AND: filters } : {};
     const [rows, total] = await prisma.$transaction([
       prisma.ledger_entries.findMany({
         where,
@@ -46,8 +39,9 @@ export const fundService = {
         take,
         orderBy: [{ postedAt: "desc" }, { id: "desc" }],
         include: {
-          fundAccount: { select: { kind: true, glovoAccountId: true, glovoAccount: { select: { label: true } } } },
-          wallet: { select: { memberProfile: { select: { user: { select: { name: true } } } } } },
+          fundAccount: {
+            select: { kind: true, glovoAccountId: true, glovoAccount: { select: { label: true } } },
+          },
         },
       }),
       prisma.ledger_entries.count({ where }),
@@ -58,15 +52,11 @@ export const fundService = {
         id: row.id,
         amountCents: row.amountCents,
         entryType: row.entryType,
-        walletId: row.walletId,
-        memberName: row.wallet?.memberProfile.user.name ?? null,
         fundAccountId: row.fundAccountId,
-        fundKind: row.fundAccount?.kind ?? null,
-        glovoAccountId: row.fundAccount?.glovoAccountId ?? null,
-        glovoAccountLabel: row.fundAccount?.glovoAccount.label ?? null,
+        fundKind: row.fundAccount.kind,
+        glovoAccountId: row.fundAccount.glovoAccountId,
+        glovoAccountLabel: row.fundAccount.glovoAccount.label,
         workReportId: row.workReportId,
-        paymentSettlementId: row.paymentSettlementId,
-        expenseId: row.expenseId,
         reversesEntryId: row.reversesEntryId,
         idempotencyKey: row.idempotencyKey,
         memo: row.memo,

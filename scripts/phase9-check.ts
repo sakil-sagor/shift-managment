@@ -277,21 +277,6 @@ async function main() {
   assert(rejected.status === 200, `reject ${rejected.status} ${messageOf(rejected.body)}`);
   assert((await countAction(rejectedReportId, "work_report.reject")) === 1, "reject did not write one audit row");
 
-  const expense = await request("/api/expenses", {
-    method: "POST",
-    cookie: adminCookie,
-    body: JSON.stringify({
-      glovoAccountId: account.id,
-      category: "supplies",
-      description: `Phase 9 ${stamp}`,
-      amountCents: 500,
-      incurredOn: monday,
-    }),
-  });
-  assert(expense.status === 201, `expense ${expense.status} ${messageOf(expense.body)}`);
-  const expenseId = String(asRecord(expense.body, "expense").id);
-  assert((await countAction(expenseId, "expense.create")) === 1, "expense create did not write one audit row");
-
   const listed = await request(`/api/audit-logs?search=${encodeURIComponent(memberId)}&limit=1&page=1`, {
     cookie: adminCookie,
   });

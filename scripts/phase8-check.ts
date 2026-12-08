@@ -70,152 +70,22 @@ async function main() {
 
   const stamp = Date.now().toString();
   const password = "12345678";
-  const emails = {
-    one: `phase8-one-${stamp}@example.com`,
-    two: `phase8-two-${stamp}@example.com`,
-    inactive: `phase8-off-${stamp}@example.com`,
-  };
   const adminCookie = await signIn("admin@gmail.com", password);
-  const unauthenticated = await request("/api/settlements");
-  assert(unauthenticated.status === 401, `unauthenticated settlements ${unauthenticated.status}`);
+  const unauthenticated = await request("/api/funds");
+  assert(unauthenticated.status === 401, `unauthenticated funds ${unauthenticated.status}`);
 
-  const accountA = await prisma.glovo_accounts.create({ data: { label: `Phase 8 A ${stamp}` }, select: { id: true } });
-
-  async function member(name: string, email: string) {
-    const created = await request("/api/members", {
-      method: "POST",
-      cookie: adminCookie,
-      body: JSON.stringify({ name, email, password }),
-    });
-    assert(created.status === 201, `member ${email} ${created.status} ${messageOf(created.body)}`);
-    return String(asRecord(created.body, "member").id);
-  }
-
-  const memberOne = await member("Phase 8 One", emails.one);
-  await member("Phase 8 Two", emails.two);
-  await member("Phase 8 Off", emails.inactive);
-  const memberCookie = await signIn(emails.one, password);
-  const twoCookie = await signIn(emails.two, password);
-
-  async function accept(reportId: string) {
-    const accepted = await request(`/api/work-reports/${reportId}/accept`, {
-      method: "PATCH",
-      cookie: adminCookie,
-    });
-    assert(accepted.status === 200, `accept ${reportId} ${accepted.status} ${messageOf(accepted.body)}`);
-  }
-  const memberWallets = await request("/api/wallets", { cookie: memberCookie });
-  assert(memberWallets.status === 403, `member wallet list ${memberWallets.status}`);
-  const ownWallet = await request("/api/wallets/mine", { cookie: memberCookie });
-  assert(ownWallet.status === 200, `own wallet ${ownWallet.status} ${messageOf(ownWallet.body)}`);
-  const adminMine = await request("/api/wallets/mine", { cookie: adminCookie });
-  assert(adminMine.status === 403, `admin mine wallet ${adminMine.status}`);
-
-  // Financial rules and periods were removed; continue with settlement/expense/proxy checks.
-
-  const wallet = await prisma.wallets.create({
-    data: { memberProfileId: memberOne, currency: "EUR", cachedBalanceCents: 0 },
+  const accountA = await prisma.glovo_accounts.create({
+    data: { label: `Phase 8 A ${stamp}` },
     select: { id: true },
   });
-  const credit = await prisma.ledger_entries.create({
-    data: {
-      walletId: wallet.id,
-      amountCents: 1000,
-      entryType: "profit_distribution",
-      idempotencyKey: `phase8-profit-${stamp}`,
-      memo: "phase8 settlement seed",
-    },
+
+  const remaining = await prisma.fund_accounts.create({
+    data: { glovoAccountId: accountA.id, kind: "remaining", cachedBalanceCents: 0 },
     select: { id: true },
   });
-  let appendOnly = false;
-  try {
-    await prisma.ledger_entries.update({ where: { id: credit.id }, data: { memo: "changed" } });
-  } catch (error) {
-    appendOnly = error instanceof Error && error.message.toLowerCase().includes("append-only");
-  }
-  assert(appendOnly, "ledger update was allowed");
 
-  const firstSettlement = await request("/api/settlements", {
-    method: "POST",
-    cookie: adminCookie,
-    body: JSON.stringify({ walletId: wallet.id, amountCents: 400, method: "cash" }),
-  });
-  assert(firstSettlement.status === 201, `settlement create ${firstSettlement.status} ${messageOf(firstSettlement.body)}`);
-  const firstId = String(asRecord(firstSettlement.body, "settlement").id);
-  const postedSettlement = await request(`/api/settlements/${firstId}/post`, { method: "POST", cookie: adminCookie });
-  assert(postedSettlement.status === 200, `settlement post ${postedSettlement.status} ${messageOf(postedSettlement.body)}`);
-  const over = await request("/api/settlements", {
-    method: "POST",
-    cookie: adminCookie,
-    body: JSON.stringify({ walletId: wallet.id, amountCents: 700, method: "cash" }),
-  });
-  assert(over.status === 409, `overpay create ${over.status}`);
-  const left = await request("/api/settlements", {
-    method: "POST",
-    cookie: adminCookie,
-    body: JSON.stringify({ walletId: wallet.id, amountCents: 600, method: "bank" }),
-  });
-  const right = await request("/api/settlements", {
-    method: "POST",
-    cookie: adminCookie,
-    body: JSON.stringify({ walletId: wallet.id, amountCents: 600, method: "transfer" }),
-  });
-  assert(left.status === 201 && right.status === 201, "concurrent settlement records");
-  const leftId = String(asRecord(left.body, "left").id);
-  const rightId = String(asRecord(right.body, "right").id);
-  const raced = await Promise.all([
-    request(`/api/settlements/${leftId}/post`, { method: "POST", cookie: adminCookie }),
-    request(`/api/settlements/${rightId}/post`, { method: "POST", cookie: adminCookie }),
-  ]);
-  const successes = raced.filter((result) => result.status === 200).length;
-  assert(successes === 1, `concurrent settlement successes ${successes} ${raced.map((result) => result.status).join(",")}`);
-  const balance = await prisma.wallets.findUniqueOrThrow({ where: { id: wallet.id }, select: { cachedBalanceCents: true } });
-  assert(balance.cachedBalanceCents === 0, `wallet balance ${balance.cachedBalanceCents}`);
-  const otherSettlements = await request("/api/settlements/mine", { cookie: twoCookie });
-  assert(otherSettlements.status === 200, `other settlements ${otherSettlements.status}`);
-  assert((asRecord(otherSettlements.body, "mine").data as unknown[]).length === 0, "member saw another wallet settlement");
-
-  const reserve = await prisma.fund_accounts.create({
-    data: { glovoAccountId: accountA.id, kind: "reserve", cachedBalanceCents: 0 },
-    select: { id: true },
-  });
-  await prisma.ledger_entries.create({
-    data: {
-      fundAccountId: reserve.id,
-      amountCents: 5000,
-      entryType: "reserve_allocation",
-      idempotencyKey: `phase8-reserve-${stamp}`,
-      memo: "phase8 reserve seed",
-    },
-  });
-  const expense = await request("/api/expenses", {
-    method: "POST",
-    cookie: adminCookie,
-    body: JSON.stringify({
-      glovoAccountId: accountA.id,
-      category: "parts",
-      description: "Brake pads",
-      amountCents: 1000,
-      incurredOn: "2026-09-08",
-      fundAccountId: reserve.id,
-    }),
-  });
-  assert(expense.status === 201, `expense ${expense.status} ${messageOf(expense.body)}`);
-  const afterExpense = await prisma.fund_accounts.findUniqueOrThrow({
-    where: { id: reserve.id },
-    select: { cachedBalanceCents: true },
-  });
-  assert(afterExpense.cachedBalanceCents === 4000, `expense balance ${afterExpense.cachedBalanceCents}`);
-  const reversed = await request(`/api/expenses/${String(asRecord(expense.body, "expense").id)}/reverse`, {
-    method: "POST",
-    cookie: adminCookie,
-  });
-  assert(reversed.status === 200, `expense reverse ${reversed.status} ${messageOf(reversed.body)}`);
-  const restored = await prisma.fund_accounts.findUniqueOrThrow({
-    where: { id: reserve.id },
-    select: { cachedBalanceCents: true },
-  });
-  assert(restored.cachedBalanceCents === 5000, `reversed fund ${restored.cachedBalanceCents}`);
+  const funds = await request("/api/funds", { cookie: adminCookie });
+  assert(funds.status === 200, `funds list ${funds.status} ${messageOf(funds.body)}`);
 
   const proxyWeek = await request("/api/schedules", {
     method: "POST",
@@ -288,7 +158,31 @@ async function main() {
   });
   assert(proxyReport.status === 201, `proxy report ${proxyReport.status} ${messageOf(proxyReport.body)}`);
   const proxyReportId = String(asRecord(proxyReport.body, "proxy report").id);
-  await accept(proxyReportId);
+  const accepted = await request(`/api/work-reports/${proxyReportId}/accept`, {
+    method: "PATCH",
+    cookie: adminCookie,
+  });
+  assert(accepted.status === 200, `accept ${proxyReportId} ${accepted.status} ${messageOf(accepted.body)}`);
+
+  const ledgerSeed = await prisma.ledger_entries.create({
+    data: {
+      fundAccountId: remaining.id,
+      amountCents: 2500,
+      entryType: "remaining_allocation",
+      workReportId: proxyReportId,
+      idempotencyKey: `phase8-remaining-alloc-${stamp}`,
+      memo: "phase8 remaining allocation",
+    },
+    select: { id: true },
+  });
+  let appendOnly = false;
+  try {
+    await prisma.ledger_entries.update({ where: { id: ledgerSeed.id }, data: { memo: "changed" } });
+  } catch (error) {
+    appendOnly = error instanceof Error && error.message.toLowerCase().includes("append-only");
+  }
+  assert(appendOnly, "ledger update was allowed");
+
   const payment = await request("/api/proxy-payments", {
     method: "POST",
     cookie: adminCookie,

@@ -2,7 +2,6 @@ import { auditLogService } from "@/app/api/features/audit-logs/auditLogService";
 import { requireAdminId, requireMemberProfileId } from "@/app/api/features/finance/access";
 import { fundService } from "@/app/api/features/funds/fundService";
 import { proxyPaymentService } from "@/app/api/features/proxy-payments/proxyPaymentService";
-import { walletService } from "@/app/api/features/wallets/walletService";
 import { workReportService } from "@/app/api/features/work-reports/workReportService";
 import { addCalendarDays, formatMadrid, madridLocalToUtc } from "@/lib/madrid-time";
 import prisma from "@/lib/prisma";
@@ -11,7 +10,6 @@ import {
   AssignmentStatus,
   GlovoAccountStatus,
   MemberStatus,
-  SettlementStatus,
   ShiftStatus,
   WorkReportStatus,
 } from "@/prisma/generated/enums";
@@ -22,7 +20,6 @@ import type {
   FundBalance,
   MemberActivityRow,
   MemberDashboard,
-  SettlementTotals,
 } from "@/schema/dashboardSchema";
 import { HTTPException } from "hono/http-exception";
 
@@ -59,10 +56,6 @@ function rangeLabel(query: DashboardRangeQuery) {
   };
 }
 
-function cents(value: number | null | undefined): number {
-  return value ?? 0;
-}
-
 function fundBalance(available: boolean, amount: number): FundBalance {
   if (!available) {
     return { available: false, cachedBalanceCents: null };
@@ -76,22 +69,6 @@ function sumKind(
   kind: string,
 ): number {
   return rows.reduce((sum, row) => (row.kind === kind ? sum + row.cachedBalanceCents : sum), 0);
-}
-
-function settlementBucket(
-  rows: Array<{
-    status: SettlementStatus;
-    _count: { _all: number };
-    _sum: { amountCents: number | null };
-  }>,
-  status: SettlementStatus,
-): SettlementTotals {
-  const row = rows.find((item) => item.status === status);
-
-  return {
-    count: row?._count._all ?? 0,
-    amountCents: cents(row?._sum.amountCents),
-  };
 }
 
 function toShiftCard(row: ShiftCardRow): DashboardShiftCard {
@@ -181,8 +158,6 @@ export const dashboardService = {
       activityRows,
       funds,
       kinds,
-      walletSum,
-      settlementGroups,
       outstanding,
       audit,
     ] = await Promise.all([
@@ -216,13 +191,6 @@ export const dashboardService = {
       memberActivity(range),
       fundService.list({}),
       fundKindsAvailable(),
-      prisma.wallets.aggregate({ _sum: { cachedBalanceCents: true } }),
-      prisma.payment_settlements.groupBy({
-        by: ["status"],
-        where: { status: { in: [SettlementStatus.pending, SettlementStatus.posted] } },
-        _count: { _all: true },
-        _sum: { amountCents: true },
-      }),
       proxyPaymentService.outstanding(),
       auditLogService.list({
         page: 1,
@@ -264,9 +232,6 @@ export const dashboardService = {
         maintenance: fundBalance(true, sumKind(funds.data, "maintenance")),
         rental: fundBalance(kinds.rental, sumKind(funds.data, "rental")),
         remaining: fundBalance(kinds.remaining, sumKind(funds.data, "remaining")),
-        walletBalanceCents: cents(walletSum._sum.cachedBalanceCents),
-        pendingSettlements: settlementBucket(settlementGroups, SettlementStatus.pending),
-        postedSettlements: settlementBucket(settlementGroups, SettlementStatus.posted),
         outstandingProxyPayments: {
           count: outstanding.count,
           amountCents: outstanding.amountCents,
@@ -304,7 +269,6 @@ export const dashboardService = {
       completedShiftCount,
       performance,
       reports,
-      wallet,
     ] = await Promise.all([
       prisma.shift_assignments.count({
         where: { ...ownApproved, startsAt: { gte: now } },
@@ -338,7 +302,6 @@ export const dashboardService = {
         from: query.from,
         to: query.to,
       }),
-      walletService.mine(),
     ]);
 
     return {
@@ -352,22 +315,6 @@ export const dashboardService = {
       upcomingShifts: upcomingShifts.map(toShiftCard),
       pendingRequests: pendingRequests.map(toShiftCard),
       recentReports: reports.data,
-      wallet: {
-        walletId: wallet.walletId,
-        currency: "EUR",
-        cachedBalanceCents: wallet.cachedBalanceCents,
-        settlements: wallet.settlements.map((row) => ({
-          id: row.id,
-          amountCents: row.amountCents,
-          status: row.status,
-          method: row.method,
-          externalReference: row.externalReference,
-          notes: row.notes,
-          postedAt: row.postedAt,
-          voidedAt: row.voidedAt,
-          createdAt: row.createdAt,
-        })),
-      },
     };
   },
 };

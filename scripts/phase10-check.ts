@@ -163,8 +163,7 @@ async function main() {
   assert(memberDash.status === 200, `member dashboard ${memberDash.status} ${messageOf(memberDash.body)}`);
   const memberBody = asRecord(memberDash.body, "member dashboard");
   assert(!containsSecret(memberBody), "member dashboard contained a secret field");
-  const wallet = asRecord(memberBody.wallet, "wallet");
-  assert(typeof wallet.cachedBalanceCents === "number", "wallet balance missing");
+  assert(Array.isArray(memberBody.recentReports), "member recent reports missing");
 
   const roleEmail = "phase10-role-user@example.com";
   const signedUp = await request("/api/auth/sign-up/email", {

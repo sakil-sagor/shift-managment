@@ -75,7 +75,6 @@ WITH resolved AS (
       shift_direct."glovoAccountId",
       assignment_direct."glovoAccountId",
       report_assignment."glovoAccountId",
-      expense."glovoAccountId",
       payment_assignment."glovoAccountId",
       NULLIF(a.after->>'glovoAccountId', ''),
       NULLIF(a.before->>'glovoAccountId', '')
@@ -120,8 +119,6 @@ WITH resolved AS (
     ON a."entityType" = 'work_reports' AND report.id = a."entityId"
   LEFT JOIN shift_assignments report_assignment ON report_assignment.id = report."shiftAssignmentId"
   LEFT JOIN shifts report_shift ON report_shift.id = report_assignment."shiftId"
-  LEFT JOIN expenses expense
-    ON a."entityType" = 'expenses' AND expense.id = a."entityId"
   LEFT JOIN proxy_payments payment
     ON a."entityType" = 'proxy_payments' AND payment.id = a."entityId"
   LEFT JOIN shift_assignments payment_assignment ON payment_assignment.id = payment."shiftAssignmentId"

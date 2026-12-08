@@ -33,7 +33,7 @@ export type FundBalance = {
   cachedBalanceCents: number | null;
 };
 
-export type SettlementTotals = {
+export type ProxyPaymentTotals = {
   count: number;
   amountCents: number;
 };
@@ -78,18 +78,6 @@ export type DashboardActivity = {
 };
 
 
-export type DashboardWalletSettlement = {
-  id: string;
-  amountCents: number;
-  status: string;
-  method: string;
-  externalReference: string | null;
-  notes: string | null;
-  postedAt: string | null;
-  voidedAt: string | null;
-  createdAt: string;
-};
-
 export type AdminDashboard = {
   range: DashboardRange;
   operations: {
@@ -113,10 +101,7 @@ export type AdminDashboard = {
     maintenance: FundBalance;
     rental: FundBalance;
     remaining: FundBalance;
-    walletBalanceCents: number;
-    pendingSettlements: SettlementTotals;
-    postedSettlements: SettlementTotals;
-    outstandingProxyPayments: SettlementTotals;
+    outstandingProxyPayments: ProxyPaymentTotals;
   };
   activity: DashboardActivity[];
 };
@@ -132,10 +117,4 @@ export type MemberDashboard = {
   upcomingShifts: DashboardShiftCard[];
   pendingRequests: DashboardShiftCard[];
   recentReports: MemberWorkReport[];
-  wallet: {
-    walletId: string | null;
-    currency: "EUR";
-    cachedBalanceCents: number;
-    settlements: DashboardWalletSettlement[];
-  };
 };

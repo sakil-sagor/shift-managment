@@ -80,7 +80,7 @@ export function rethrowFinance(error: unknown): never {
 
   const message = error instanceof Error ? error.message : "";
 
-  if (message.includes("wallet balance cannot be negative") || message.includes("fund balance cannot be negative")) {
+  if (message.includes("fund balance cannot be negative")) {
     throw new HTTPException(409, { message: "The balance is too low for this operation." });
   }
 

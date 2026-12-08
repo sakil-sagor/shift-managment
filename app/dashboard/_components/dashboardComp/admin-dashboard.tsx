@@ -140,8 +140,8 @@ export function AdminDashboard() {
           }}
         />
         <p className="text-sm text-muted-foreground">
-          Wallet, fund, settlement, and proxy figures are current balances. Shifts, reports,
-          accepted performance, posted snapshots, and activity use the selected dates.
+          Fund and proxy figures are current balances. Shifts, reports, accepted performance,
+          posted snapshots, and activity use the selected dates.
         </p>
       </div>
 
@@ -247,7 +247,7 @@ function AdminSections({ data }: { data: AdminDashboardData }) {
 
       <Section
         title="Financial overview"
-        description="Fund balances, wallet totals, settlements, and proxy payments."
+        description="Fund balances and proxy payments."
         href="/dashboard/funds"
         linkLabel="Funds"
       >
@@ -256,21 +256,6 @@ function AdminSections({ data }: { data: AdminDashboardData }) {
           <FundStat label="Maintenance fund" fund={finance.maintenance} />
           <FundStat label="Rental fund" fund={finance.rental} />
           <FundStat label="Remaining fund" fund={finance.remaining} />
-          <Stat
-            label="Member wallet balances"
-            value={euros(finance.walletBalanceCents)}
-            hint="Current ledger total"
-          />
-          <Stat
-            label="Pending settlements"
-            value={`${finance.pendingSettlements.count} · ${euros(finance.pendingSettlements.amountCents)}`}
-            hint="Current"
-          />
-          <Stat
-            label="Completed settlements"
-            value={`${finance.postedSettlements.count} · ${euros(finance.postedSettlements.amountCents)}`}
-            hint="Posted settlements"
-          />
           <Stat
             label="Outstanding proxy payments"
             value={`${finance.outstandingProxyPayments.count} · ${euros(finance.outstandingProxyPayments.amountCents)}`}

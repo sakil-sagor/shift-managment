@@ -114,8 +114,7 @@ export function MemberDashboard() {
           }}
         />
         <p className="text-sm text-muted-foreground">
-          Completed shifts, accepted performance, and reports use these dates. Your wallet balance
-          is the current ledger balance.
+          Completed shifts, accepted performance, and reports use these dates.
         </p>
       </div>
 
@@ -132,9 +131,7 @@ export function MemberDashboard() {
 }
 
 function MemberSections({ data }: { data: MemberDashboard }) {
-  const { overview, wallet } = data;
-  const pendingSettlements = wallet.settlements.filter((row) => row.status === "pending");
-  const postedSettlements = wallet.settlements.filter((row) => row.status === "posted");
+  const { overview } = data;
 
   return (
     <>
@@ -222,34 +219,6 @@ function MemberSections({ data }: { data: MemberDashboard }) {
                 {report.reviewNote ? (
                   <p className="mt-2 text-sm">Review note: {report.reviewNote}</p>
                 ) : null}
-              </article>
-            ))}
-          </div>
-        )}
-      </section>
-
-      <section className="space-y-3">
-        <h2 className="text-lg font-medium">Wallet and settlements</h2>
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
-          <Stat label="Wallet balance" value={euros(wallet.cachedBalanceCents)} hint="Current ledger balance" />
-          <Stat label="Pending settlements" value={String(pendingSettlements.length)} hint="In the latest 50" />
-          <Stat label="Posted settlements" value={String(postedSettlements.length)} hint="In the latest 50" />
-        </div>
-        {wallet.settlements.length === 0 ? (
-          <p className="text-sm text-muted-foreground">No settlements yet.</p>
-        ) : (
-          <div className="grid gap-2">
-            <p className="text-sm text-muted-foreground">Latest 50 settlements. The balance is not the sum of these rows.</p>
-            {wallet.settlements.map((row) => (
-              <article key={row.id} className="rounded-lg border bg-card p-3">
-                <div className="flex flex-wrap items-start justify-between gap-2">
-                  <div>
-                    <p className="font-medium">{euros(row.amountCents)}</p>
-                    <p className="text-sm text-muted-foreground">{row.method}</p>
-                  </div>
-                  <Badge variant={row.status === "posted" ? "success" : "secondary"}>{row.status}</Badge>
-                </div>
-                {row.notes ? <p className="mt-2 text-sm">{row.notes}</p> : null}
               </article>
             ))}
           </div>

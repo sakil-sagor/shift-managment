@@ -60,30 +60,11 @@ enum LedgerEntryType {
   maintenance_allocation
   remaining_allocation
   remaining_distribution_debit
-  profit_distribution
-  settlement_debit
-  settlement_reversal
-  expense_debit
-  expense_reversal
   rental_allocation_reversal
   reserve_allocation_reversal
   maintenance_allocation_reversal
   remaining_allocation_reversal
   remaining_distribution_reversal
-  profit_distribution_reversal
-}
-
-enum SettlementStatus {
-  pending
-  posted
-  voided
-}
-
-enum SettlementMethod {
-  cash
-  bank
-  transfer
-  other
 }
 
 enum ProxyPaymentStatus {
@@ -114,8 +95,6 @@ model users {
   workReportRevisionsEdited work_report_revisions[] @relation("WorkReportRevisionEditor")
   proxyRatesCreated         proxy_worker_rates[]    @relation("ProxyRateCreator")
   proxyPaymentEvents        proxy_payment_events[]  @relation("ProxyPaymentEventActor")
-  settlementsCreated        payment_settlements[]   @relation("SettlementCreator")
-  expensesCreated           expenses[]              @relation("ExpenseCreator")
   auditLogs                 audit_logs[]            @relation("AuditActor")
 }
 
@@ -178,7 +157,6 @@ model glovo_accounts {
   shifts               shifts[]
   shiftAssignments     shift_assignments[]
   fundAccounts         fund_accounts[]
-  expenses             expenses[]
 
   @@index([status])
 }
@@ -192,7 +170,6 @@ model member_profiles {
   notes                   String?
   createdAt               DateTime                             @default(now()) @db.Timestamptz(3)
   updatedAt               DateTime                             @updatedAt @db.Timestamptz(3)
-  wallet           wallets?
   shiftAssignments shift_assignments[]
 
   @@index([status])
@@ -351,18 +328,6 @@ model work_report_revisions {
   @@index([editedByUserId])
 }
 
-model wallets {
-  id                 String                @id @default(ulid())
-  memberProfileId    String                @unique
-  memberProfile      member_profiles       @relation(fields: [memberProfileId], references: [id], onDelete: Restrict)
-  currency           String                @default("EUR")
-  cachedBalanceCents Int                   @default(0)
-  createdAt          DateTime              @default(now()) @db.Timestamptz(3)
-  updatedAt          DateTime              @updatedAt @db.Timestamptz(3)
-  ledgerEntries      ledger_entries[]
-  settlements        payment_settlements[]
-}
-
 model fund_accounts {
   id                 String           @id @default(ulid())
   glovoAccountId     String
@@ -372,61 +337,29 @@ model fund_accounts {
   createdAt          DateTime         @default(now()) @db.Timestamptz(3)
   updatedAt          DateTime         @updatedAt @db.Timestamptz(3)
   ledgerEntries      ledger_entries[]
-  expenses           expenses[]
 
   @@unique([glovoAccountId, kind])
 }
 
 model ledger_entries {
-  id                       String                              @id @default(ulid())
-  walletId                 String?
-  wallet                   wallets?                            @relation(fields: [walletId], references: [id], onDelete: Restrict)
-  fundAccountId            String?
-  fundAccount              fund_accounts?                      @relation(fields: [fundAccountId], references: [id], onDelete: Restrict)
-  amountCents              Int
-  entryType                LedgerEntryType
-  workReportId        String?
-  workReport          work_reports?        @relation(fields: [workReportId], references: [id], onDelete: Restrict)
-  paymentSettlementId String?
-  paymentSettlement   payment_settlements? @relation(fields: [paymentSettlementId], references: [id], onDelete: Restrict)
-  expenseId           String?
-  expense             expenses?            @relation(fields: [expenseId], references: [id], onDelete: Restrict)
-  reversesEntryId     String?              @unique
-  reversedEntry       ledger_entries?      @relation("LedgerReversal", fields: [reversesEntryId], references: [id], onDelete: Restrict)
-  reversals           ledger_entries[]     @relation("LedgerReversal")
-  idempotencyKey      String               @unique
-  memo                String?
-  postedAt            DateTime             @default(now()) @db.Timestamptz(3)
-  createdAt           DateTime             @default(now()) @db.Timestamptz(3)
+  id              String          @id @default(ulid())
+  fundAccountId   String
+  fundAccount     fund_accounts   @relation(fields: [fundAccountId], references: [id], onDelete: Restrict)
+  amountCents     Int
+  entryType       LedgerEntryType
+  workReportId    String?
+  workReport      work_reports?   @relation(fields: [workReportId], references: [id], onDelete: Restrict)
+  reversesEntryId String?         @unique
+  reversedEntry   ledger_entries? @relation("LedgerReversal", fields: [reversesEntryId], references: [id], onDelete: Restrict)
+  reversals       ledger_entries[] @relation("LedgerReversal")
+  idempotencyKey  String          @unique
+  memo            String?
+  postedAt        DateTime        @default(now()) @db.Timestamptz(3)
+  createdAt       DateTime        @default(now()) @db.Timestamptz(3)
 
-  @@index([walletId, postedAt])
   @@index([fundAccountId, postedAt])
   @@index([workReportId])
-  @@index([paymentSettlementId])
-  @@index([expenseId])
   @@index([entryType, postedAt])
-}
-
-model payment_settlements {
-  id                String           @id @default(ulid())
-  walletId          String
-  wallet            wallets          @relation(fields: [walletId], references: [id], onDelete: Restrict)
-  amountCents       Int
-  status            SettlementStatus @default(pending)
-  method            SettlementMethod
-  externalReference String?
-  notes             String?
-  postedAt          DateTime?        @db.Timestamptz(3)
-  voidedAt          DateTime?        @db.Timestamptz(3)
-  createdByUserId   String
-  createdBy         users            @relation("SettlementCreator", fields: [createdByUserId], references: [id], onDelete: Restrict)
-  createdAt         DateTime         @default(now()) @db.Timestamptz(3)
-  updatedAt         DateTime         @updatedAt @db.Timestamptz(3)
-  ledgerEntries     ledger_entries[]
-
-  @@index([walletId, status])
-  @@index([createdByUserId])
-  @@index([status, postedAt])
 }
 
 model proxy_payments {
@@ -447,7 +380,6 @@ model proxy_payments {
   createdAt         DateTime               @default(now()) @db.Timestamptz(3)
   updatedAt         DateTime               @updatedAt @db.Timestamptz(3)
   events            proxy_payment_events[]
-  expense           expenses?
 
   @@index([proxyWorkerId, status])
 }
@@ -467,31 +399,6 @@ model proxy_payment_events {
 
   @@index([proxyPaymentId, createdAt])
   @@index([actorUserId])
-}
-
-model expenses {
-  id                String           @id @default(ulid())
-  glovoAccountId    String?
-  glovoAccount      glovo_accounts?  @relation(fields: [glovoAccountId], references: [id], onDelete: Restrict)
-  category          String
-  description       String
-  amountCents       Int
-  incurredAt        DateTime         @db.Timestamptz(3)
-  evidenceReference String?
-  fundAccountId     String?
-  fundAccount       fund_accounts?   @relation(fields: [fundAccountId], references: [id], onDelete: Restrict)
-  proxyPaymentId    String?          @unique
-  proxyPayment      proxy_payments?  @relation(fields: [proxyPaymentId], references: [id], onDelete: Restrict)
-  createdByUserId   String
-  createdBy         users            @relation("ExpenseCreator", fields: [createdByUserId], references: [id], onDelete: Restrict)
-  createdAt         DateTime         @default(now()) @db.Timestamptz(3)
-  updatedAt         DateTime         @updatedAt @db.Timestamptz(3)
-  ledgerEntries     ledger_entries[]
-
-  @@index([glovoAccountId, incurredAt])
-  @@index([fundAccountId])
-  @@index([createdByUserId])
-  @@index([category, incurredAt])
 }
 
 model audit_logs {

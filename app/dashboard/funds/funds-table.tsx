@@ -19,7 +19,6 @@ type LedgerRow = {
   entryType: string;
   amountCents: number;
   glovoAccountLabel: string | null;
-  memberName: string | null;
   memo: string | null;
   postedAt: string;
 };
@@ -39,7 +38,6 @@ const ledgerColumns: ColumnDef<LedgerRow>[] = [
   { accessorKey: "entryType", header: "Type" },
   { accessorKey: "amountCents", header: "Cents" },
   { accessorKey: "glovoAccountLabel", header: "Account" },
-  { accessorKey: "memberName", header: "Member" },
   { accessorKey: "memo", header: "Memo" },
 ];
 

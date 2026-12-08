@@ -82,15 +82,10 @@ const actions = [
   "work_report.resubmit",
   "work_report.accept",
   "work_report.reject",
-  "settlement.create",
-  "settlement.post",
-  "settlement.void",
   "proxy_rate.create",
   "proxy_payment.create",
   "proxy_payment.pay",
   "proxy_payment.void",
-  "expense.create",
-  "expense.reverse",
 ];
 
 const entityTypes = [
@@ -101,9 +96,7 @@ const entityTypes = [
   "shift_assignments",
   "proxy_workers",
   "work_reports",
-  "payment_settlements",
   "proxy_payments",
-  "expenses",
 ];
 
 const selectClassName =

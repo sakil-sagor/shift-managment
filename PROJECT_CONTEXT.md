@@ -166,7 +166,7 @@ The shared `components/ui/date-picker.tsx` only shows the current month and disa
 4. A member or a proxy worker requests a shift. Status is requested, approved, rejected, or cancelled. Overlapping requested or approved assignments for the same person are rejected. Rejected and cancelled rows do not count. A PostgreSQL exclusion constraint is the backstop, and non-cancelled shifts on one Glovo account cannot overlap either.
 5. Work reports are entered in this app: minutes, orders, cancellations, gross earnings. There is no Glovo API in the first version. Performance is calculated from accepted reports.
 6. Money is EUR integer cents. Percentages are basis points and must sum to 10,000. Payout rules are immutable. Each report stores the rule id it used.
-7. Wallet balance comes from an append-only ledger. Reserve and maintenance are fund ledgers fed by the payout rule. Settlements post ledger entries.
+7. Fund balances come from an append-only ledger on `fund_accounts`. Member wallets, settlements, and account expenses were removed. Reported shift expenses stay on the work report only.
 8. Proxy workers have no login unless a later phase links an optional user.
 9. Audit log: actor, action, entity, before, after. Required for money, shifts, approvals, and settings. Glovo account, schedule, assignment, work report, financial, proxy, and member profile writes append audit rows. The admin viewer is `/dashboard/audit-logs`. Members cannot read the global log.
 10. Admin and member dashboards are separate. Members never enter `/dashboard`.
@@ -175,7 +175,7 @@ The shared `components/ui/date-picker.tsx` only shows the current month and disa
 
 - Do not rename or replace Better Auth models. New tables use the existing lowercase plural style and relate to `users.id`.
 - Do not store money as floats or edit a balance column without a ledger row in the same transaction.
-- Lock the shift row when approving a booking. Lock the wallet row when posting a ledger entry. Schedule publish, close, and shift writes lock the parent `schedule_weeks` row with `SELECT ... FOR UPDATE`.
+- Lock the shift row when approving a booking. Lock the fund account row when posting a ledger entry. Schedule publish, close, and shift writes lock the parent `schedule_weeks` row with `SELECT ... FOR UPDATE`.
 - Store shifts as `timestamptz`, not local wall time.
 - React Query will keep showing stale data until the mutation invalidates the exact URL key. Member mutations invalidate every query whose first key starts with `/api/members`. Schedule mutations invalidate every query whose first key starts with `/api/schedules`.
 - `images.remotePatterns` allows every HTTPS host.
@@ -215,7 +215,9 @@ The unapplied accepted-update trigger freezes operational fields, notes, `review
 
 Generator `previewFeatures` includes `partialIndexes`. Output remains `prisma/generated`. Auth columns and the four auth models are unchanged except relation fields on `users`.
 
-Operational models: `glovo_accounts`, `financial_rules`, `member_profiles`, `proxy_workers`, `proxy_worker_rates`, `schedule_weeks`, `shifts`, `shift_assignments`, `work_reports`, `work_report_revisions`, `financial_periods`, `financial_distribution_allocations`, `wallets`, `fund_accounts`, `ledger_entries`, `payment_settlements`, `proxy_payments`, `proxy_payment_events`, `expenses`, `audit_logs`.
+Operational models (current): `glovo_accounts`, `member_profiles`, `proxy_workers`, `proxy_worker_rates`, `schedule_weeks`, `shifts`, `shift_assignments`, `work_reports`, `work_report_revisions`, `fund_accounts`, `ledger_entries`, `proxy_payments`, `proxy_payment_events`, `audit_logs`.
+
+Removed finance domains: `wallets`, `payment_settlements`, `expenses`, `financial_rules`, `financial_periods`, `financial_distribution_allocations`.
 
 `member_profiles`: `id`, unique `userId` with `onDelete: Restrict`, optional `phone`, `status` (`active` | `inactive`, default `active`), optional `notes`, `createdAt`, `updatedAt`.
 
@@ -223,7 +225,7 @@ Operational models: `glovo_accounts`, `financial_rules`, `member_profiles`, `pro
 
 `shifts`: `id`, `scheduleWeekId`, `glovoAccountId`, `startsAt`, `endsAt` (`timestamptz`), `status` (`scheduled` | `cancelled`), `createdAt`, `updatedAt`. SQL check `shifts_time_order_chk` requires `endsAt > startsAt`. Exclusion `shifts_no_account_overlap` uses `tstzrange(startsAt, endsAt, '[)')` for the same `glovoAccountId` where `status <> cancelled`.
 
-Money is integer EUR cents. Rule shares are basis points and must sum to 10,000. Rules, rates, ledger rows, revisions, proxy payment events, and audit rows are append-only. Reserve and maintenance are `fund_accounts` per Glovo account. Remaining profit is pooled on `financial_periods` and split to member wallets. Rental is `rentalCents` on the accepted report, not a fund and not a payable. Reported shift expenses stay on the report and are not a reimbursement workflow. An accepted report's financial snapshot cannot be edited in place.
+Money is integer EUR cents. Rates, ledger rows, revisions, proxy payment events, and audit rows are append-only. Each Glovo account has `fund_accounts` (`rental`, `reserve`, `maintenance`, `remaining`). Ledger rows always target a fund account. Reported shift expenses stay on the report and are not a reimbursement workflow. An accepted report's financial snapshot cannot be edited in place.
 
 Migration: `prisma/migrations/20261207173000_phase2_rider_schema/migration.sql`. It starts with `BEGIN` and ends with `COMMIT`. Custom SQL adds `btree_gist`, NULL-safe checks, three exclusion constraints (`shifts_no_account_overlap`, `shift_assignments_no_assignee_overlap`, `financial_periods_no_overlap`), copy and immutability triggers, the ledger balance cache, and an audit guard that rejects credential material. The assignee exclusion covers `requested` and `approved`.
 
@@ -391,7 +393,7 @@ A browser hydration notice on the schedules page was `data-cursor-ref` attribute
 - Published and closed weeks cannot be corrected. There is no reopen.
 - Ambiguous fall-back times are stored as the earlier Madrid instant. The UI does not ask which occurrence the admin meant.
 - The shift form and the assignment member list each load active records in pages of 100.
-- Work reports, financial rules, periods, wallets, settlements, proxy rates and payments, and expenses are implemented. Posting a period, voiding a posted period, and creating rental or remaining funds fail until the two Phase 8 migrations are deployed. Reserve and maintenance expenses can be posted on the current database. An approved assignment that already has a work report cannot be cancelled or reassigned. A voided period does not release its reports, because `financialPeriodId` is fill-once.
+- Work reports, funds, ledger, proxy rates, and proxy payments are implemented. Wallets, settlements, account expenses, financial rules, and financial periods were removed. An approved assignment that already has a work report cannot be cancelled or reassigned.
 - Admin settings are still a placeholder. The admin home is the Phase 10 operations dashboard. Fitness and car-rental starter screens remain.
 
 ## 19. Next phase
@@ -544,35 +546,20 @@ The current database does not yet have the rental and remaining enum values or t
 
 ### Endpoints
 
-Admin writes use `requiresAdmin` and a second admin check in the service. Member reads are only `/api/wallets/mine` and `/api/settlements/mine`.
+Admin writes use `requiresAdmin` and a second admin check in the service. Wallets, settlements, expenses, financial rules, and financial periods have been removed.
 
 | Method | Path | Behavior |
 |---|---|---|
-| GET, POST | `/api/financial-rules` | List and create a rule version. |
-| GET, POST | `/api/financial-periods` | List and create a period. |
-| GET | `/api/financial-periods/:id` | Period, reports, allocations, reconciliation. |
-| POST | `/api/financial-periods/:id/calculate` | Fill snapshots and draft distribution. |
-| POST | `/api/financial-periods/:id/reopen` | Calculated period back to open. |
-| POST | `/api/financial-periods/:id/post` | Ledger post. Blocked until the Phase 8 migrations are deployed. |
-| POST | `/api/financial-periods/:id/void` | Reverse posted entries. Blocked until those migrations are deployed. |
 | GET | `/api/funds` | Fund balances. |
-| GET | `/api/ledger` | Ledger rows. Filters: account, period, wallet. |
-| GET | `/api/wallets` | Admin member balances. |
-| GET | `/api/wallets/mine` | Signed-in member only. Admin is 403. |
-| GET, POST | `/api/settlements` | Admin list and create. |
-| GET | `/api/settlements/mine` | Signed-in member only. |
-| POST | `/api/settlements/:id/post` | Debit the wallet if the locked balance covers it. |
-| POST | `/api/settlements/:id/void` | Reverse a posted debit, or cancel a pending row. |
+| GET | `/api/ledger` | Ledger rows. Filter: Glovo account. |
 | GET, POST | `/api/proxy-worker-rates` | Append-only rate history. |
 | GET, POST | `/api/proxy-payments` | List and calculate one payment per accepted proxy report. |
 | GET | `/api/proxy-payments/outstanding` | Pending count and amount. |
 | POST | `/api/proxy-payments/:id/pay` | Mark paid. |
-| POST | `/api/proxy-payments/:id/void` | Void unless an expense is linked. |
+| POST | `/api/proxy-payments/:id/void` | Void a pending or paid payment. |
 | GET | `/api/proxy-payments/:id/events` | Payment event history. |
-| GET, POST | `/api/expenses` | Account expenses. An optional fund posts `expense_debit`. |
-| POST | `/api/expenses/:id/reverse` | `expense_reversal`. Does not change report gross. |
 
-Admin pages: `/dashboard/financial-rules`, `/dashboard/financial-periods`, `/dashboard/financial-periods/[id]`, `/dashboard/funds`, `/dashboard/wallets`, `/dashboard/settlements`, `/dashboard/proxy-payments`, `/dashboard/expenses`.
+Admin pages: `/dashboard/funds`, `/dashboard/proxy-payments`.
 
 ### Tests
 
@@ -681,7 +668,7 @@ Both routes are read-only. Dates are required `YYYY-MM-DD` query parameters. A r
 | Method | Path | Access | Behavior |
 |---|---|---|---|
 | GET | `/api/dashboard/admin` | admin | Operational counts, accepted performance, posted snapshot sums, current ledger balances, and recent audit rows. |
-| GET | `/api/dashboard/member` | member | The caller's shifts, accepted performance, recent reports, and wallet. Admin is 403. Role `user` is 404. |
+| GET | `/api/dashboard/member` | member | The caller's shifts, accepted performance, and recent reports. Admin is 403. Role `user` is 404. |
 
 `requiresAdmin` and `requiresAuth` run first. The services call `requireAdminId` and `requireMemberProfileId` again. A member id in the query is ignored.
 
@@ -693,7 +680,7 @@ Today, this week, this month, and a custom range are computed in Europe/Madrid. 
 
 The range applies to scheduled shifts, accepted and submitted reports, accepted performance, completed member shifts, posted snapshot sums, and audit rows. It does not rewrite current balances.
 
-These stay current, and the UI says so: Glovo and member counts, in-progress assignments, the pending request queue, fund balances, wallet balances, settlement totals, outstanding proxy pay, and the count of calculated periods.
+These stay current, and the UI says so: Glovo and member counts, in-progress assignments, the pending request queue, fund balances, and outstanding proxy pay.
 
 ### Figures
 
@@ -701,13 +688,11 @@ Accepted hours, orders, rates, and accepted gross come from `workReportService.p
 
 Posted gross, rental, reserve, maintenance, and remaining are sums of the stored snapshot columns on reports whose `financialPeriodId` points at a period with status `posted` and whose `actualStartsAt` is in range. Calculated periods are a count only. `remainingPoolCents` and period-detail reconciliation are not shown.
 
-Reserve and maintenance balances are sums of `fund_accounts.cachedBalanceCents` from `fundService.list`. Rental and remaining are the same sum only when those `FundKind` values exist in PostgreSQL. Until the Phase 8 enum migration is applied they are `unavailable`, not zero. Wallet total is `SUM(wallets.cachedBalanceCents)`. Outstanding proxy pay comes from `proxyPaymentService.outstanding`.
+Reserve, maintenance, rental, and remaining balances are sums of `fund_accounts.cachedBalanceCents` from `fundService.list`. Outstanding proxy pay comes from `proxyPaymentService.outstanding`.
 
 Scheduled shifts are `scheduled` shifts whose start falls in the range. Currently assigned means an approved assignment on a scheduled shift where the current instant is inside `[startsAt, endsAt)`. A completed member shift is that member's approved scheduled shift that has already ended and whose start falls in the range. Upcoming shifts are the member's future approved shifts, soonest first, capped at five for the list. The count is the full count.
 
 Recent audit rows use the sanitized list shape from `auditLogService.list`, limited to eight, with no before/after JSON. Dashboard JSON does not include `loginUsername`, passwords, or credential ciphertext.
-
-The member wallet block is `walletService.mine`. The balance is the ledger cache. Settlement rows are the latest 50, and the UI says that. The balance is not a sum of those rows.
 
 ### Files
 
@@ -740,8 +725,7 @@ The check left the member `phase10-dashboard@example.com` because `member.create
 
 - Period post and period void still fail until the two Phase 8 migrations are applied. Rental and remaining fund cards stay unavailable until those enum values exist.
 - Posted snapshot totals stay 0 until a period is actually posted. A calculated period is not posted income.
-- Wallet, fund, settlement, and proxy figures are current ledger values. There is no as-of balance for a past date.
-- Member settlement history is still the latest 50 rows from `walletService.mine`.
-- Expenses are not summarized on the dashboard. They stay on `/dashboard/expenses`.
+- Fund and proxy figures are current ledger values. There is no as-of balance for a past date.
+- Member wallets, settlements, and account expenses were removed from the product.
 
 For every future phase, start a new Cursor Chat, read PROJECT_CONTEXT.md first, inspect the actual source code, and update PROJECT_CONTEXT.md comprehensively before declaring the phase complete.
