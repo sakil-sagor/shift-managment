@@ -8,7 +8,9 @@ export const userSchema = object({
   emailVerified: boolean().nullable(),
   image: string().nullable(),
   banned: boolean().nullable(),
-  role: string().nullable().oneOf(["admin", "user"]),
+  role: string()
+    .nullable()
+    .oneOf(["admin", "user", "member", "proxy_worker"]),
   totalPoints: number().optional(),
   banReason: string().nullable(),
   banExpires: mixed().nullable(),

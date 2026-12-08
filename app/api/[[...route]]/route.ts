@@ -21,6 +21,7 @@ import auditLogModule from "../features/audit-logs/auditLogModule";
 import dashboardModule from "../features/dashboard/dashboardModule";
 import signUploadModule from "../features/sign-upload/signUploadModule";
 import userModule from "../features/users/userModule";
+import peopleModule from "../features/people/peopleModule";
 
 // Hono init
 const app = new Hono().basePath("/api");
@@ -37,6 +38,7 @@ app.use(cors());
 // Routes
 app.route("/auth", authModule);
 app.route("/users", userModule);
+app.route("/people", peopleModule);
 app.route("/glovo-accounts", glovoAccountModule);
 app.route("/members", memberModule);
 app.route("/schedules", scheduleModule);

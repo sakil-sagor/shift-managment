@@ -4,7 +4,6 @@ import {
   ClipboardList,
   HardHat,
   Home,
-  IdCard,
   Landmark,
   LayoutGrid,
   ScrollText,
@@ -25,14 +24,9 @@ const SidebarMenu = () => {
       url: "/",
     },
     {
-      title: "Users",
+      title: "People Management",
       icon: <UsersRound className="icon" />,
       url: "/dashboard/users",
-    },
-    {
-      title: "Members",
-      icon: <IdCard className="icon" />,
-      url: "/dashboard/members",
     },
     {
       title: "Glovo accounts",
@@ -43,11 +37,6 @@ const SidebarMenu = () => {
       title: "Schedules",
       icon: <CalendarDays className="icon" />,
       url: "/dashboard/schedules",
-    },
-    {
-      title: "Proxy workers",
-      icon: <HardHat className="icon" />,
-      url: "/dashboard/proxy-workers",
     },
     {
       title: "Work reports",

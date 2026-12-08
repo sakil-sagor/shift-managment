@@ -1,7 +1,7 @@
-import { ProxyWorkersTable } from "./proxy-workers-table";
+import { redirect } from "next/navigation";
 
 const ProxyWorkersPage = () => {
-  return <ProxyWorkersTable />;
+  redirect("/dashboard/users");
 };
 
 export default ProxyWorkersPage;

@@ -1,7 +1,7 @@
-import { MembersTable } from "./members-table";
+import { redirect } from "next/navigation";
 
 const MembersPage = () => {
-  return <MembersTable />;
+  redirect("/dashboard/users");
 };
 
 export default MembersPage;
