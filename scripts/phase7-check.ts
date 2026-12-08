@@ -337,7 +337,6 @@ async function main() {
   });
   const reportBlocked =
     reportAttempt.status === 500 ||
-    messageOf(reportAttempt.body).toLowerCase().includes("financialruleid") ||
     messageOf(reportAttempt.body).toLowerCase().includes("reviewnote");
 
   console.log(

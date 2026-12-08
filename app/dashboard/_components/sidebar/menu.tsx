@@ -9,7 +9,6 @@ import {
   Landmark,
   LayoutGrid,
   Receipt,
-  Scale,
   ScrollText,
   UsersRound,
   Wallet,
@@ -57,16 +56,6 @@ const SidebarMenu = () => {
       title: "Work reports",
       icon: <ClipboardList className="icon" />,
       url: "/dashboard/work-reports",
-    },
-    {
-      title: "Financial rules",
-      icon: <Scale className="icon" />,
-      url: "/dashboard/financial-rules",
-    },
-    {
-      title: "Financial periods",
-      icon: <Landmark className="icon" />,
-      url: "/dashboard/financial-periods",
     },
     {
       title: "Funds",

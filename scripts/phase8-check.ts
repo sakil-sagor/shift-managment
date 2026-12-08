@@ -1,6 +1,6 @@
 import "dotenv/config";
 import prisma from "../lib/prisma";
-import { allocateLargestRemainder, allocateReportCents, proxyPayCents } from "../lib/finance-money";
+import { proxyPayCents } from "../lib/finance-money";
 
 const baseUrl = process.env.PHASE8_BASE_URL ?? "http://localhost:3000";
 
@@ -60,47 +60,13 @@ async function signIn(email: string, password: string): Promise<string> {
 }
 
 function assertMoney() {
-  const exact = allocateReportCents(10000, {
-    rentalShareBps: 2500,
-    reserveShareBps: 700,
-    maintenanceShareBps: 500,
-    remainingShareBps: 6300,
-  });
-  assert(exact.rentalCents === 2500 && exact.reserveCents === 700 && exact.maintenanceCents === 500 && exact.remainingCents === 6300, "exact split");
-  const remainder = allocateReportCents(1, {
-    rentalShareBps: 2500,
-    reserveShareBps: 700,
-    maintenanceShareBps: 500,
-    remainingShareBps: 6300,
-  });
-  assert(
-    remainder.rentalCents + remainder.reserveCents + remainder.maintenanceCents + remainder.remainingCents === 1,
-    "remainder does not reconcile",
-  );
-  assert(remainder.remainingCents === 1, "remainder did not stay on remaining");
-  const ids = ["b", "a", "c"];
-  const shares = allocateLargestRemainder(100n, ids.map((id) => ({ id, weight: 1n })));
-  assert((shares.get("a") ?? 0n) === 34n, "largest remainder tie should favor the earliest id");
-  assert((shares.get("b") ?? 0n) === 33n && (shares.get("c") ?? 0n) === 33n, "largest remainder shares");
   assert(proxyPayCents(1000, 90) === 1500, "proxy pay");
   assert(proxyPayCents(100, 59) === 98, "proxy pay truncates");
-  let rejected = false;
-  try {
-    allocateReportCents(100, {
-      rentalShareBps: 2500,
-      reserveShareBps: 700,
-      maintenanceShareBps: 500,
-      remainingShareBps: 6301,
-    });
-  } catch {
-    rejected = true;
-  }
-  assert(rejected, "basis points over 10000 were accepted");
 }
 
 async function main() {
   assertMoney();
-  console.log("integer allocation checks passed");
+  console.log("proxy pay checks passed");
 
   const stamp = Date.now().toString();
   const password = "12345678";
@@ -110,12 +76,10 @@ async function main() {
     inactive: `phase8-off-${stamp}@example.com`,
   };
   const adminCookie = await signIn("admin@gmail.com", password);
-  const unauthenticated = await request("/api/financial-rules");
-  assert(unauthenticated.status === 401, `unauthenticated rules ${unauthenticated.status}`);
+  const unauthenticated = await request("/api/settlements");
+  assert(unauthenticated.status === 401, `unauthenticated settlements ${unauthenticated.status}`);
 
   const accountA = await prisma.glovo_accounts.create({ data: { label: `Phase 8 A ${stamp}` }, select: { id: true } });
-  const accountB = await prisma.glovo_accounts.create({ data: { label: `Phase 8 B ${stamp}` }, select: { id: true } });
-  const accountC = await prisma.glovo_accounts.create({ data: { label: `Phase 8 C ${stamp}` }, select: { id: true } });
 
   async function member(name: string, email: string) {
     const created = await request("/api/members", {
@@ -128,11 +92,18 @@ async function main() {
   }
 
   const memberOne = await member("Phase 8 One", emails.one);
-  const memberTwo = await member("Phase 8 Two", emails.two);
-  const memberOff = await member("Phase 8 Off", emails.inactive);
+  await member("Phase 8 Two", emails.two);
+  await member("Phase 8 Off", emails.inactive);
   const memberCookie = await signIn(emails.one, password);
-  const memberRules = await request("/api/financial-rules", { cookie: memberCookie });
-  assert(memberRules.status === 403, `member rules ${memberRules.status}`);
+  const twoCookie = await signIn(emails.two, password);
+
+  async function accept(reportId: string) {
+    const accepted = await request(`/api/work-reports/${reportId}/accept`, {
+      method: "PATCH",
+      cookie: adminCookie,
+    });
+    assert(accepted.status === 200, `accept ${reportId} ${accepted.status} ${messageOf(accepted.body)}`);
+  }
   const memberWallets = await request("/api/wallets", { cookie: memberCookie });
   assert(memberWallets.status === 403, `member wallet list ${memberWallets.status}`);
   const ownWallet = await request("/api/wallets/mine", { cookie: memberCookie });
@@ -140,292 +111,10 @@ async function main() {
   const adminMine = await request("/api/wallets/mine", { cookie: adminCookie });
   assert(adminMine.status === 403, `admin mine wallet ${adminMine.status}`);
 
-  async function rule(accountId: string, name: string, bps: number[], effectiveFrom: string) {
-    const created = await request("/api/financial-rules", {
-      method: "POST",
-      cookie: adminCookie,
-      body: JSON.stringify({
-        glovoAccountId: accountId,
-        name,
-        rentalShareBps: bps[0],
-        reserveShareBps: bps[1],
-        maintenanceShareBps: bps[2],
-        remainingShareBps: bps[3],
-        effectiveFrom,
-      }),
-    });
-    assert(created.status === 201, `rule ${name} ${created.status} ${messageOf(created.body)}`);
-    return String(asRecord(created.body, "rule").id);
-  }
+  // Financial rules and periods were removed; continue with settlement/expense/proxy checks.
 
-  const badRule = await request("/api/financial-rules", {
-    method: "POST",
-    cookie: adminCookie,
-    body: JSON.stringify({
-      glovoAccountId: accountA.id,
-      name: "bad",
-      rentalShareBps: 2500,
-      reserveShareBps: 700,
-      maintenanceShareBps: 500,
-      remainingShareBps: 6301,
-      effectiveFrom: "2026-01-01",
-    }),
-  });
-  assert(badRule.status === 400, `bad basis points ${badRule.status}`);
-  const ruleA = await rule(accountA.id, "A current", [2500, 700, 500, 6300], "2026-01-01");
-  await rule(accountA.id, "A later", [0, 0, 0, 10000], "2026-12-01");
-  await rule(accountB.id, "B all remaining", [0, 0, 0, 10000], "2026-01-01");
-  await rule(accountC.id, "C all remaining", [0, 0, 0, 10000], "2026-01-01");
-
-  const week = await request("/api/schedules", {
-    method: "POST",
-    cookie: adminCookie,
-    body: JSON.stringify({ weekStart: "2026-09-07" }),
-  });
-  assert(week.status === 201, `week ${week.status} ${messageOf(week.body)}`);
-  const scheduleId = String(asRecord(week.body, "week").id);
-
-  async function shift(accountId: string, date: string) {
-    const created = await request(`/api/schedules/${scheduleId}/shifts`, {
-      method: "POST",
-      cookie: adminCookie,
-      body: JSON.stringify({ glovoAccountId: accountId, date, startTime: "09:00", endTime: "12:00" }),
-    });
-    assert(created.status === 201, `shift ${date} ${created.status} ${messageOf(created.body)}`);
-    return String(asRecord(created.body, "shift").id);
-  }
-
-  async function assign(shiftId: string, memberProfileId: string) {
-    const created = await request(`/api/shifts/${shiftId}/assignments`, {
-      method: "POST",
-      cookie: adminCookie,
-      body: JSON.stringify({ memberProfileId }),
-    });
-    assert(created.status === 201, `assign ${created.status} ${messageOf(created.body)}`);
-    return String(asRecord(created.body, "assignment").id);
-  }
-
-  const shifts = {
-    a1: await shift(accountA.id, "2026-09-07"),
-    a2: await shift(accountA.id, "2026-09-08"),
-    a3: await shift(accountA.id, "2026-09-09"),
-    b1: await shift(accountB.id, "2026-09-10"),
-    b2: await shift(accountB.id, "2026-09-11"),
-    c1: await shift(accountC.id, "2026-09-12"),
-    c2: await shift(accountC.id, "2026-09-13"),
-  };
-  const published = await request(`/api/schedules/${scheduleId}/publish`, { method: "PATCH", cookie: adminCookie });
-  assert(published.status === 200, `publish ${published.status} ${messageOf(published.body)}`);
-  const assignments = {
-    a1: await assign(shifts.a1, memberOne),
-    a2: await assign(shifts.a2, memberTwo),
-    a3: await assign(shifts.a3, memberOff),
-    b1: await assign(shifts.b1, memberOne),
-    b2: await assign(shifts.b2, memberTwo),
-    c1: await assign(shifts.c1, memberOne),
-    c2: await assign(shifts.c2, memberTwo),
-  };
-
-  async function submit(cookie: string, assignmentId: string, gross: number, minutes: number, completed: number) {
-    const created = await request("/api/work-reports/mine", {
-      method: "POST",
-      cookie,
-      body: JSON.stringify({
-        shiftAssignmentId: assignmentId,
-        startTime: "09:00",
-        endTime: "12:00",
-        minutesWorked: minutes,
-        completedOrders: completed,
-        cancelledOrders: 0,
-        grossEarningsCents: gross,
-      }),
-    });
-    assert(created.status === 201, `submit ${created.status} ${messageOf(created.body)}`);
-    return String(asRecord(created.body, "report").id);
-  }
-
-  const twoCookie = await signIn(emails.two, password);
-  const offCookie = await signIn(emails.inactive, password);
-  const reports = {
-    a1: await submit(memberCookie, assignments.a1, 100, 180, 4),
-    a2: await submit(twoCookie, assignments.a2, 1, 60, 1),
-    a3: await submit(offCookie, assignments.a3, 50, 120, 2),
-    b1: await submit(memberCookie, assignments.b1, 3000, 180, 8),
-    b2: await submit(twoCookie, assignments.b2, 1000, 60, 3),
-    c1: await submit(memberCookie, assignments.c1, 5000, 180, 5),
-    c2: await submit(twoCookie, assignments.c2, 5000, 60, 5),
-  };
-
-  async function accept(id: string) {
-    const result = await request(`/api/work-reports/${id}/accept`, { method: "PATCH", cookie: adminCookie });
-    assert(result.status === 200, `accept ${id} ${result.status} ${messageOf(result.body)}`);
-  }
-
-  await accept(reports.a1);
-  await accept(reports.a2);
-  await accept(reports.b1);
-  await accept(reports.b2);
-  await accept(reports.c1);
-  await accept(reports.c2);
-
-  async function period(accountId: string, method: string) {
-    const created = await request("/api/financial-periods", {
-      method: "POST",
-      cookie: adminCookie,
-      body: JSON.stringify({
-        glovoAccountId: accountId,
-        startDate: "2026-09-07",
-        endDate: "2026-09-13",
-        distributionMethod: method,
-      }),
-    });
-    assert(created.status === 201, `period ${method} ${created.status} ${messageOf(created.body)}`);
-    return String(asRecord(created.body, "period").id);
-  }
-
-  const periodA = await period(accountA.id, "equal");
-  const overlap = await request("/api/financial-periods", {
-    method: "POST",
-    cookie: adminCookie,
-    body: JSON.stringify({
-      glovoAccountId: accountA.id,
-      startDate: "2026-09-09",
-      endDate: "2026-09-10",
-      distributionMethod: "equal",
-    }),
-  });
-  assert(overlap.status === 409, `overlap ${overlap.status} ${messageOf(overlap.body)}`);
-  const blocked = await request(`/api/financial-periods/${periodA}/calculate`, {
-    method: "POST",
-    cookie: adminCookie,
-    body: JSON.stringify({}),
-  });
-  assert(blocked.status === 409, `submitted report block ${blocked.status} ${messageOf(blocked.body)}`);
-  await accept(reports.a3);
-  const deactivated = await request(`/api/members/${memberOff}/status`, {
-    method: "PATCH",
-    cookie: adminCookie,
-    body: JSON.stringify({ status: "inactive" }),
-  });
-  assert(deactivated.status === 200, `deactivate ${deactivated.status} ${messageOf(deactivated.body)}`);
-
-  const calculated = await request(`/api/financial-periods/${periodA}/calculate`, {
-    method: "POST",
-    cookie: adminCookie,
-    body: JSON.stringify({}),
-  });
-  assert(calculated.status === 200, `equal calculate ${calculated.status} ${messageOf(calculated.body)}`);
-  const equalBody = asRecord(calculated.body, "equal");
-  assert(equalBody.remainingPoolCents === 64, `equal pool ${String(equalBody.remainingPoolCents)}`);
-  const equalReports = equalBody.reports as Json[];
-  const byGross = new Map(equalReports.map((row) => [row.grossEarningsCents, row]));
-  assert(asRecord(byGross.get(100), "100").rentalCents === 25, "account A did not use its own rule");
-  assert(asRecord(byGross.get(100), "100").financialRuleId === ruleA, "later rule replaced the historical rule");
-  assert(asRecord(byGross.get(1), "1").remainingCents === 1, "one cent remainder");
-  const equalAllocations = equalBody.allocations as Json[];
-  assert(equalAllocations.length === 2, "inactive member received an allocation");
-  assert(equalAllocations.every((row) => row.amountCents === 32), "equal split");
-  assert(equalAllocations.reduce((sum, row) => sum + Number(row.shareBps), 0) === 10000, "equal basis points");
-
-  const reopened = await request(`/api/financial-periods/${periodA}/reopen`, { method: "POST", cookie: adminCookie });
-  assert(reopened.status === 200, `reopen ${reopened.status}`);
-  const recalculated = await request(`/api/financial-periods/${periodA}/calculate`, {
-    method: "POST",
-    cookie: adminCookie,
-    body: JSON.stringify({}),
-  });
-  assert(recalculated.status === 200, `recalculate ${recalculated.status} ${messageOf(recalculated.body)}`);
-  const rentalAfter = asRecord(
-    (asRecord(recalculated.body, "recalc").reports as Json[]).find((row) => row.grossEarningsCents === 100),
-    "recalc report",
-  ).rentalCents;
-  assert(rentalAfter === 25, "snapshot was rewritten");
-  let immutable = false;
-  try {
-    await prisma.work_reports.update({ where: { id: reports.a1 }, data: { rentalCents: 26, remainingCents: 62 } });
-  } catch (error) {
-    immutable = error instanceof Error && error.message.toLowerCase().includes("immutable");
-  }
-  assert(immutable, "allocation overwrite was allowed");
-
-  const periodB = await period(accountB.id, "hours");
-  const hours = await request(`/api/financial-periods/${periodB}/calculate`, {
-    method: "POST",
-    cookie: adminCookie,
-    body: JSON.stringify({}),
-  });
-  assert(hours.status === 200, `hours ${hours.status} ${messageOf(hours.body)}`);
-  const hourRows = asRecord(hours.body, "hours").allocations as Json[];
-  const hourByMinutes = new Map(hourRows.map((row) => [row.approvedMinutes, row.amountCents]));
-  assert(hourByMinutes.get(180) === 3000 && hourByMinutes.get(60) === 1000, `hours split ${JSON.stringify(hourRows)}`);
-  assert(hourRows.every((row) => row.shareBps === null), "hours stored basis points");
-
-  const periodC = await period(accountC.id, "custom");
-  const badCustom = await request(`/api/financial-periods/${periodC}/calculate`, {
-    method: "POST",
-    cookie: adminCookie,
-    body: JSON.stringify({
-      allocations: [
-        { memberProfileId: memberOne, amountCents: 1 },
-        { memberProfileId: memberTwo, amountCents: 1 },
-      ],
-    }),
-  });
-  assert(badCustom.status === 400, `bad custom ${badCustom.status}`);
-  const custom = await request(`/api/financial-periods/${periodC}/calculate`, {
-    method: "POST",
-    cookie: adminCookie,
-    body: JSON.stringify({
-      allocations: [
-        { memberProfileId: memberOne, amountCents: 6000 },
-        { memberProfileId: memberTwo, amountCents: 4000 },
-      ],
-    }),
-  });
-  assert(custom.status === 200, `custom ${custom.status} ${messageOf(custom.body)}`);
-  const customRows = asRecord(custom.body, "custom").allocations as Json[];
-  assert(
-    customRows.reduce((sum, row) => sum + Number(row.amountCents), 0) === 10000,
-    "custom total",
-  );
-  assert(customRows.reduce((sum, row) => sum + Number(row.shareBps), 0) === 10000, "custom basis points");
-
-  const posted = await request(`/api/financial-periods/${periodA}/post`, { method: "POST", cookie: adminCookie });
-  if (posted.status === 200) {
-    console.log("phase8 ledger migration is applied; period post succeeded");
-  } else {
-    assert(posted.status === 409, `post ${posted.status} ${messageOf(posted.body)}`);
-    assert(
-      messageOf(posted.body).includes("Phase 8 ledger migration"),
-      `post failed for a different reason: ${messageOf(posted.body)}`,
-    );
-    console.log(`BLOCKED until migration deploy: ${messageOf(posted.body)}`);
-  }
-
-  const admin = await prisma.users.findUniqueOrThrow({ where: { email: "admin@gmail.com" }, select: { id: true } });
-  const settlementPeriod = await prisma.financial_periods.create({
-    data: {
-      glovoAccountId: accountB.id,
-      startsAt: new Date("2026-08-01T00:00:00.000Z"),
-      endsAt: new Date("2026-08-02T00:00:00.000Z"),
-      distributionMethod: "equal",
-      createdByUserId: admin.id,
-    },
-    select: { id: true },
-  });
   const wallet = await prisma.wallets.create({
     data: { memberProfileId: memberOne, currency: "EUR", cachedBalanceCents: 0 },
-    select: { id: true },
-  });
-  const allocation = await prisma.financial_distribution_allocations.create({
-    data: {
-      financialPeriodId: settlementPeriod.id,
-      memberProfileId: memberOne,
-      amountCents: 1000,
-      distributionMethod: "equal",
-      shareBps: 10000,
-      calculationSnapshot: { source: "phase8-check" },
-    },
     select: { id: true },
   });
   const credit = await prisma.ledger_entries.create({
@@ -433,8 +122,8 @@ async function main() {
       walletId: wallet.id,
       amountCents: 1000,
       entryType: "profit_distribution",
-      distributionAllocationId: allocation.id,
       idempotencyKey: `phase8-profit-${stamp}`,
+      memo: "phase8 settlement seed",
     },
     select: { id: true },
   });
@@ -495,8 +184,8 @@ async function main() {
       fundAccountId: reserve.id,
       amountCents: 5000,
       entryType: "reserve_allocation",
-      workReportId: reports.a1,
       idempotencyKey: `phase8-reserve-${stamp}`,
+      memo: "phase8 reserve seed",
     },
   });
   const expense = await request("/api/expenses", {
@@ -517,11 +206,6 @@ async function main() {
     select: { cachedBalanceCents: true },
   });
   assert(afterExpense.cachedBalanceCents === 4000, `expense balance ${afterExpense.cachedBalanceCents}`);
-  const grossAfterExpense = await prisma.work_reports.findUniqueOrThrow({
-    where: { id: reports.a1 },
-    select: { grossEarningsCents: true },
-  });
-  assert(grossAfterExpense.grossEarningsCents === 100, "expense changed report gross");
   const reversed = await request(`/api/expenses/${String(asRecord(expense.body, "expense").id)}/reverse`, {
     method: "POST",
     cookie: adminCookie,

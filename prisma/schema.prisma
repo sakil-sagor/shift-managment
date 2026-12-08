@@ -47,19 +47,6 @@ enum WorkReportStatus {
   rejected
 }
 
-enum DistributionMethod {
-  equal
-  hours
-  custom
-}
-
-enum FinancialPeriodStatus {
-  open
-  calculated
-  posted
-  voided
-}
-
 enum FundKind {
   rental
   reserve
@@ -125,8 +112,6 @@ model users {
   assignmentsReviewed       shift_assignments[]     @relation("AssignmentReviewer")
   workReportsReviewed       work_reports[]          @relation("WorkReportReviewer")
   workReportRevisionsEdited work_report_revisions[] @relation("WorkReportRevisionEditor")
-  financialRulesCreated     financial_rules[]       @relation("FinancialRuleCreator")
-  financialPeriodsCreated   financial_periods[]     @relation("FinancialPeriodCreator")
   proxyRatesCreated         proxy_worker_rates[]    @relation("ProxyRateCreator")
   proxyPaymentEvents        proxy_payment_events[]  @relation("ProxyPaymentEventActor")
   settlementsCreated        payment_settlements[]   @relation("SettlementCreator")
@@ -192,34 +177,10 @@ model glovo_accounts {
   updatedAt            DateTime            @updatedAt @db.Timestamptz(3)
   shifts               shifts[]
   shiftAssignments     shift_assignments[]
-  financialRules       financial_rules[]
   fundAccounts         fund_accounts[]
-  financialPeriods     financial_periods[]
   expenses             expenses[]
 
   @@index([status])
-}
-
-model financial_rules {
-  id                  String                  @id @default(ulid())
-  glovoAccountId      String
-  glovoAccount        glovo_accounts          @relation(fields: [glovoAccountId], references: [id], onDelete: Restrict)
-  version             Int
-  name                String
-  rentalShareBps      Int
-  reserveShareBps     Int
-  maintenanceShareBps Int
-  remainingShareBps   Int
-  effectiveFrom       DateTime                @db.Timestamptz(3)
-  createdByUserId     String
-  createdBy           users                   @relation("FinancialRuleCreator", fields: [createdByUserId], references: [id], onDelete: Restrict)
-  createdAt           DateTime                @default(now()) @db.Timestamptz(3)
-  workReports         work_reports[]
-  workReportRevisions work_report_revisions[]
-
-  @@unique([glovoAccountId, version])
-  @@unique([glovoAccountId, effectiveFrom])
-  @@index([createdByUserId])
 }
 
 model member_profiles {
@@ -231,9 +192,8 @@ model member_profiles {
   notes                   String?
   createdAt               DateTime                             @default(now()) @db.Timestamptz(3)
   updatedAt               DateTime                             @updatedAt @db.Timestamptz(3)
-  wallet                  wallets?
-  shiftAssignments        shift_assignments[]
-  distributionAllocations financial_distribution_allocations[]
+  wallet           wallets?
+  shiftAssignments shift_assignments[]
 
   @@index([status])
 }
@@ -341,10 +301,6 @@ model work_reports {
   id                   String                  @id @default(ulid())
   shiftAssignmentId    String                  @unique
   shiftAssignment      shift_assignments       @relation(fields: [shiftAssignmentId], references: [id], onDelete: Restrict)
-  financialRuleId      String?
-  financialRule        financial_rules?        @relation(fields: [financialRuleId], references: [id], onDelete: Restrict)
-  financialPeriodId    String?
-  financialPeriod      financial_periods?      @relation(fields: [financialPeriodId], references: [id], onDelete: Restrict)
   actualStartsAt       DateTime                @db.Timestamptz(3)
   actualEndsAt         DateTime                @db.Timestamptz(3)
   minutesWorked        Int
@@ -353,10 +309,6 @@ model work_reports {
   grossEarningsCents   Int?
   tipsCents            Int?
   reportedExpenseCents Int?
-  rentalCents          Int?
-  reserveCents         Int?
-  maintenanceCents     Int?
-  remainingCents       Int?
   status               WorkReportStatus        @default(submitted)
   notes                String?
   reviewNote           String?
@@ -370,8 +322,6 @@ model work_reports {
   ledgerEntries        ledger_entries[]
   proxyPayment         proxy_payments?
 
-  @@index([financialRuleId])
-  @@index([financialPeriodId])
   @@index([status, submittedAt])
   @@index([reviewedByUserId])
   @@index([actualStartsAt])
@@ -390,66 +340,15 @@ model work_report_revisions {
   grossEarningsCents   Int?
   tipsCents            Int?
   reportedExpenseCents Int?
-  rentalCents          Int?
-  reserveCents         Int?
-  maintenanceCents     Int?
-  remainingCents       Int?
   status               WorkReportStatus
   notes                String?
   reviewNote           String?
-  financialRuleId      String?
-  financialRule        financial_rules? @relation(fields: [financialRuleId], references: [id], onDelete: Restrict)
   editedByUserId       String?
   editedBy             users?           @relation("WorkReportRevisionEditor", fields: [editedByUserId], references: [id], onDelete: SetNull)
   createdAt            DateTime         @default(now()) @db.Timestamptz(3)
 
   @@unique([workReportId, revisionNumber])
   @@index([editedByUserId])
-  @@index([financialRuleId])
-}
-
-model financial_periods {
-  id                   String                               @id @default(ulid())
-  glovoAccountId       String
-  glovoAccount         glovo_accounts                       @relation(fields: [glovoAccountId], references: [id], onDelete: Restrict)
-  startsAt             DateTime                             @db.Timestamptz(3)
-  endsAt               DateTime                             @db.Timestamptz(3)
-  status               FinancialPeriodStatus                @default(open)
-  distributionMethod   DistributionMethod
-  remainingPoolCents   Int?
-  totalApprovedMinutes Int?
-  eligibleMemberCount  Int?
-  calculationSnapshot  Json?
-  createdByUserId      String
-  createdBy            users                                @relation("FinancialPeriodCreator", fields: [createdByUserId], references: [id], onDelete: Restrict)
-  postedAt             DateTime?                            @db.Timestamptz(3)
-  voidedAt             DateTime?                            @db.Timestamptz(3)
-  createdAt            DateTime                             @default(now()) @db.Timestamptz(3)
-  updatedAt            DateTime                             @updatedAt @db.Timestamptz(3)
-  workReports          work_reports[]
-  allocations          financial_distribution_allocations[]
-
-  @@index([glovoAccountId, startsAt])
-  @@index([status])
-  @@index([createdByUserId])
-}
-
-model financial_distribution_allocations {
-  id                  String             @id @default(ulid())
-  financialPeriodId   String
-  financialPeriod     financial_periods  @relation(fields: [financialPeriodId], references: [id], onDelete: Restrict)
-  memberProfileId     String
-  memberProfile       member_profiles    @relation(fields: [memberProfileId], references: [id], onDelete: Restrict)
-  amountCents         Int
-  distributionMethod  DistributionMethod
-  shareBps            Int?
-  approvedMinutes     Int?
-  calculationSnapshot Json
-  createdAt           DateTime           @default(now()) @db.Timestamptz(3)
-  ledgerEntries       ledger_entries[]
-
-  @@unique([financialPeriodId, memberProfileId])
-  @@index([memberProfileId])
 }
 
 model wallets {
@@ -486,26 +385,23 @@ model ledger_entries {
   fundAccount              fund_accounts?                      @relation(fields: [fundAccountId], references: [id], onDelete: Restrict)
   amountCents              Int
   entryType                LedgerEntryType
-  workReportId             String?
-  workReport               work_reports?                       @relation(fields: [workReportId], references: [id], onDelete: Restrict)
-  distributionAllocationId String?
-  distributionAllocation   financial_distribution_allocations? @relation(fields: [distributionAllocationId], references: [id], onDelete: Restrict)
-  paymentSettlementId      String?
-  paymentSettlement        payment_settlements?                @relation(fields: [paymentSettlementId], references: [id], onDelete: Restrict)
-  expenseId                String?
-  expense                  expenses?                           @relation(fields: [expenseId], references: [id], onDelete: Restrict)
-  reversesEntryId          String?                             @unique
-  reversedEntry            ledger_entries?                     @relation("LedgerReversal", fields: [reversesEntryId], references: [id], onDelete: Restrict)
-  reversals                ledger_entries[]                    @relation("LedgerReversal")
-  idempotencyKey           String                              @unique
-  memo                     String?
-  postedAt                 DateTime                            @default(now()) @db.Timestamptz(3)
-  createdAt                DateTime                            @default(now()) @db.Timestamptz(3)
+  workReportId        String?
+  workReport          work_reports?        @relation(fields: [workReportId], references: [id], onDelete: Restrict)
+  paymentSettlementId String?
+  paymentSettlement   payment_settlements? @relation(fields: [paymentSettlementId], references: [id], onDelete: Restrict)
+  expenseId           String?
+  expense             expenses?            @relation(fields: [expenseId], references: [id], onDelete: Restrict)
+  reversesEntryId     String?              @unique
+  reversedEntry       ledger_entries?      @relation("LedgerReversal", fields: [reversesEntryId], references: [id], onDelete: Restrict)
+  reversals           ledger_entries[]     @relation("LedgerReversal")
+  idempotencyKey      String               @unique
+  memo                String?
+  postedAt            DateTime             @default(now()) @db.Timestamptz(3)
+  createdAt           DateTime             @default(now()) @db.Timestamptz(3)
 
   @@index([walletId, postedAt])
   @@index([fundAccountId, postedAt])
   @@index([workReportId])
-  @@index([distributionAllocationId])
   @@index([paymentSettlementId])
   @@index([expenseId])
   @@index([entryType, postedAt])

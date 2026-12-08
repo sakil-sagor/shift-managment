@@ -2,7 +2,6 @@
 
 import { AccountFilter, financeRequest, formatEuros, useClientReady } from "@/app/dashboard/finance/finance-ui";
 import { DataTable } from "@/components/ui/data-table";
-import { Input } from "@/components/ui/input";
 import { PaginatedData } from "@/lib/dataTypes";
 import { useQuery } from "@tanstack/react-query";
 import type { ColumnDef, PaginationState } from "@tanstack/react-table";
@@ -47,14 +46,13 @@ const ledgerColumns: ColumnDef<LedgerRow>[] = [
 export const FundsTable = () => {
   const ready = useClientReady();
   const [accountId, setAccountId] = useState("");
-  const [periodId, setPeriodId] = useState("");
   const [pagination, setPagination] = useState<PaginationState>({ pageIndex: 1, pageSize: 10 });
   const funds = useQuery({
     queryKey: [`/api/funds?glovoAccountId=${accountId}`],
     queryFn: () => financeRequest<{ data: FundRow[] }>(`/api/funds?glovoAccountId=${accountId}`),
     enabled: ready,
   });
-  const ledgerKey = `/api/ledger?page=${pagination.pageIndex}&limit=${pagination.pageSize}&glovoAccountId=${accountId}&financialPeriodId=${periodId}`;
+  const ledgerKey = `/api/ledger?page=${pagination.pageIndex}&limit=${pagination.pageSize}&glovoAccountId=${accountId}`;
   const ledger = useQuery({
     queryKey: [ledgerKey],
     queryFn: () => financeRequest<PaginatedData<LedgerRow>>(ledgerKey),
@@ -71,10 +69,6 @@ export const FundsTable = () => {
       </div>
       <div className="flex flex-col gap-3 sm:flex-row">
         <AccountFilter value={accountId} onChange={setAccountId} />
-        <label className="flex w-full flex-col gap-1 text-sm sm:w-64">
-          Period id
-          <Input value={periodId} onChange={(event) => setPeriodId(event.target.value)} />
-        </label>
       </div>
       <DataTable
         columns={fundColumns}

@@ -113,7 +113,6 @@ async function main() {
   const finance = asRecord(adminBody.finance, "finance");
   const rental = asRecord(finance.rental, "rental");
   const remaining = asRecord(finance.remaining, "remaining");
-  const posted = asRecord(finance.posted, "posted");
   const enums = await prisma.$queryRaw<Array<{ enumlabel: string }>>`
     SELECT e.enumlabel
     FROM pg_enum e
@@ -125,9 +124,6 @@ async function main() {
   assert(remaining.available === labels.has("remaining"), "remaining availability did not match FundKind");
   if (!labels.has("rental")) {
     assert(rental.cachedBalanceCents === null, "unavailable rental balance was not null");
-  }
-  for (const key of ["grossEarningsCents", "rentalCents", "reserveCents", "maintenanceCents", "remainingCents"]) {
-    assert(typeof posted[key] === "number", `posted ${key} was not a number`);
   }
   const operations = asRecord(adminBody.operations, "operations");
   assert(typeof operations.scheduledShifts === "number", "scheduled shifts missing");

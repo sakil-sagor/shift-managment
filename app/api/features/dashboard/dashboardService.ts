@@ -9,7 +9,6 @@ import prisma from "@/lib/prisma";
 import { Prisma } from "@/prisma/generated/client";
 import {
   AssignmentStatus,
-  FinancialPeriodStatus,
   GlovoAccountStatus,
   MemberStatus,
   SettlementStatus,
@@ -23,7 +22,6 @@ import type {
   FundBalance,
   MemberActivityRow,
   MemberDashboard,
-  PostedSnapshotTotals,
   SettlementTotals,
 } from "@/schema/dashboardSchema";
 import { HTTPException } from "hono/http-exception";
@@ -183,8 +181,6 @@ export const dashboardService = {
       activityRows,
       funds,
       kinds,
-      posted,
-      calculatedNotPostedCount,
       walletSum,
       settlementGroups,
       outstanding,
@@ -220,20 +216,6 @@ export const dashboardService = {
       memberActivity(range),
       fundService.list({}),
       fundKindsAvailable(),
-      prisma.work_reports.aggregate({
-        where: {
-          ...reportWindow,
-          financialPeriod: { status: FinancialPeriodStatus.posted },
-        },
-        _sum: {
-          grossEarningsCents: true,
-          rentalCents: true,
-          reserveCents: true,
-          maintenanceCents: true,
-          remainingCents: true,
-        },
-      }),
-      prisma.financial_periods.count({ where: { status: FinancialPeriodStatus.calculated } }),
       prisma.wallets.aggregate({ _sum: { cachedBalanceCents: true } }),
       prisma.payment_settlements.groupBy({
         by: ["status"],
@@ -282,14 +264,6 @@ export const dashboardService = {
         maintenance: fundBalance(true, sumKind(funds.data, "maintenance")),
         rental: fundBalance(kinds.rental, sumKind(funds.data, "rental")),
         remaining: fundBalance(kinds.remaining, sumKind(funds.data, "remaining")),
-        posted: {
-          grossEarningsCents: cents(posted._sum.grossEarningsCents),
-          rentalCents: cents(posted._sum.rentalCents),
-          reserveCents: cents(posted._sum.reserveCents),
-          maintenanceCents: cents(posted._sum.maintenanceCents),
-          remainingCents: cents(posted._sum.remainingCents),
-        },
-        calculatedNotPostedCount,
         walletBalanceCents: cents(walletSum._sum.cachedBalanceCents),
         pendingSettlements: settlementBucket(settlementGroups, SettlementStatus.pending),
         postedSettlements: settlementBucket(settlementGroups, SettlementStatus.posted),

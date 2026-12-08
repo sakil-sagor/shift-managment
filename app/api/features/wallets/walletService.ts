@@ -73,10 +73,20 @@ export const walletService = {
 
   mine: async () => {
     const memberProfileId = await requireMemberProfileId();
-    const wallet = await prisma.wallets.findUnique({
+    let wallet = await prisma.wallets.findUnique({
       where: { memberProfileId },
       include: { settlements: { orderBy: { createdAt: "desc" }, take: 50 } },
     });
+
+    if (!wallet) {
+      await prisma.wallets.create({
+        data: { memberProfileId, currency: "EUR", cachedBalanceCents: 0 },
+      });
+      wallet = await prisma.wallets.findUnique({
+        where: { memberProfileId },
+        include: { settlements: { orderBy: { createdAt: "desc" }, take: 50 } },
+      });
+    }
 
     return {
       walletId: wallet?.id ?? null,

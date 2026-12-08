@@ -1,5 +1,5 @@
 import { isValidDateOnly } from "@/lib/madrid-time";
-import { InferType, array, number, object, string } from "yup";
+import { InferType, number, object, string } from "yup";
 import { paginationQuerySchema } from "@/schema/paginationSchema";
 
 const optionalQueryString = string().transform((value: unknown) => {
@@ -22,54 +22,7 @@ const optionalDateQuery = optionalQueryString
 
 const idField = string().trim().min(1, "Id is required").required("Id is required");
 
-const basisPoint = number()
-  .integer("Shares must be whole basis points")
-  .min(0, "Shares cannot be negative")
-  .max(10000, "Shares cannot exceed 10000 basis points")
-  .required("Share is required");
-
 const centsField = number().integer("Amount must be whole cents").min(0, "Amount cannot be negative");
-
-export const financialRuleListQuerySchema = paginationQuerySchema.shape({
-  glovoAccountId: optionalQueryString.optional(),
-});
-
-export const createFinancialRuleSchema = object({
-  glovoAccountId: idField,
-  name: string().trim().min(1, "Name is required").max(120, "Name is too long").required("Name is required"),
-  rentalShareBps: basisPoint,
-  reserveShareBps: basisPoint,
-  maintenanceShareBps: basisPoint,
-  remainingShareBps: basisPoint,
-  effectiveFrom: dateField,
-});
-
-export const financialPeriodListQuerySchema = paginationQuerySchema.shape({
-  glovoAccountId: optionalQueryString.optional(),
-  status: optionalQueryString
-    .oneOf(["open", "calculated", "posted", "voided"], "Status is not valid")
-    .optional(),
-});
-
-export const createFinancialPeriodSchema = object({
-  glovoAccountId: idField,
-  startDate: dateField,
-  endDate: dateField,
-  distributionMethod: string()
-    .oneOf(["equal", "hours", "custom"], "Distribution method is not valid")
-    .required("Distribution method is required"),
-});
-
-export const calculatePeriodSchema = object({
-  allocations: array()
-    .of(
-      object({
-        memberProfileId: idField,
-        amountCents: centsField.required("Amount is required"),
-      }),
-    )
-    .optional(),
-});
 
 export const financeIdSchema = object({
   id: idField,
@@ -81,7 +34,6 @@ export const fundListQuerySchema = object({
 
 export const ledgerListQuerySchema = paginationQuerySchema.shape({
   glovoAccountId: optionalQueryString.optional(),
-  financialPeriodId: optionalQueryString.optional(),
   walletId: optionalQueryString.optional(),
 });
 
@@ -146,11 +98,6 @@ export const createExpenseSchema = object({
   proxyPaymentId: string().trim().min(1).nullable().optional(),
 });
 
-export type FinancialRuleListQuery = InferType<typeof financialRuleListQuerySchema>;
-export type CreateFinancialRuleInput = InferType<typeof createFinancialRuleSchema>;
-export type FinancialPeriodListQuery = InferType<typeof financialPeriodListQuerySchema>;
-export type CreateFinancialPeriodInput = InferType<typeof createFinancialPeriodSchema>;
-export type CalculatePeriodInput = InferType<typeof calculatePeriodSchema>;
 export type FundListQuery = InferType<typeof fundListQuerySchema>;
 export type LedgerListQuery = InferType<typeof ledgerListQuerySchema>;
 export type WalletListQuery = InferType<typeof walletListQuerySchema>;

@@ -37,7 +37,6 @@ type AuditRow = {
   shiftAssignmentId: string | null;
   workReportId: string | null;
   scheduleWeekId: string | null;
-  financialPeriodId: string | null;
   createdAt: string;
 };
 
@@ -83,12 +82,6 @@ const actions = [
   "work_report.resubmit",
   "work_report.accept",
   "work_report.reject",
-  "financial_rule.create",
-  "financial_period.create",
-  "financial_period.calculate",
-  "financial_period.reopen",
-  "financial_period.post",
-  "financial_period.void",
   "settlement.create",
   "settlement.post",
   "settlement.void",
@@ -108,8 +101,6 @@ const entityTypes = [
   "shift_assignments",
   "proxy_workers",
   "work_reports",
-  "financial_rules",
-  "financial_periods",
   "payment_settlements",
   "proxy_payments",
   "expenses",
@@ -402,7 +393,6 @@ export const AuditLogsTable = () => {
                 {relatedLine("Shift", selected.shiftId)}
                 {relatedLine("Assignment", selected.shiftAssignmentId)}
                 {relatedLine("Work report", selected.workReportId)}
-                {relatedLine("Financial period", selected.financialPeriodId)}
               </div>
               <div>
                 <p className="mb-1 text-sm font-medium">Before</p>

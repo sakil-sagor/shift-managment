@@ -38,15 +38,6 @@ export const fundService = {
       filters.push({ fundAccount: { glovoAccountId: query.glovoAccountId } });
     }
 
-    if (query.financialPeriodId) {
-      filters.push({
-        OR: [
-          { workReport: { financialPeriodId: query.financialPeriodId } },
-          { distributionAllocation: { financialPeriodId: query.financialPeriodId } },
-        ],
-      });
-    }
-
     const where: Prisma.ledger_entriesWhereInput = filters.length > 0 ? { AND: filters } : {};
     const [rows, total] = await prisma.$transaction([
       prisma.ledger_entries.findMany({
@@ -74,7 +65,6 @@ export const fundService = {
         glovoAccountId: row.fundAccount?.glovoAccountId ?? null,
         glovoAccountLabel: row.fundAccount?.glovoAccount.label ?? null,
         workReportId: row.workReportId,
-        distributionAllocationId: row.distributionAllocationId,
         paymentSettlementId: row.paymentSettlementId,
         expenseId: row.expenseId,
         reversesEntryId: row.reversesEntryId,

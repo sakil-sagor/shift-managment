@@ -220,8 +220,6 @@ async function main() {
     const submittedBody = asRecord(submitted.body, "submit");
     const acceptedReportId = String(submittedBody.id);
     assert(submittedBody.status === "submitted", "submit status");
-    assert(!("financialRuleId" in submittedBody), "submit exposed financialRuleId");
-    assert(!("rentalCents" in submittedBody), "submit exposed allocation cents");
 
     const edited = await request(`/api/work-reports/mine/${acceptedReportId}`, {
       method: "PUT",
@@ -287,60 +285,6 @@ async function main() {
           data: { notes: "changed after accept" },
         }),
       "accepted notes update",
-    );
-
-    const rule = await prisma.financial_rules.create({
-      data: {
-        glovoAccountId,
-        version: 1,
-        name: `Phase 7 gate ${stamp}`,
-        rentalShareBps: 2500,
-        reserveShareBps: 700,
-        maintenanceShareBps: 500,
-        remainingShareBps: 6300,
-        effectiveFrom: new Date("2026-01-01T00:00:00.000Z"),
-        createdByUserId: admin.id,
-      },
-      select: { id: true },
-    });
-    const period = await prisma.financial_periods.create({
-      data: {
-        glovoAccountId,
-        startsAt: new Date("2026-11-30T00:00:00.000Z"),
-        endsAt: new Date("2026-12-07T00:00:00.000Z"),
-        distributionMethod: "equal",
-        createdByUserId: admin.id,
-      },
-      select: { id: true },
-    });
-
-    await prisma.work_reports.update({
-      where: { id: acceptedReportId },
-      data: {
-        financialRuleId: rule.id,
-        financialPeriodId: period.id,
-        rentalCents: 2500,
-        reserveCents: 700,
-        maintenanceCents: 500,
-        remainingCents: 6300,
-      },
-    });
-
-    await expectImmutable(
-      () =>
-        prisma.work_reports.update({
-          where: { id: acceptedReportId },
-          data: { rentalCents: 2499, remainingCents: 6301 },
-        }),
-      "allocation overwrite",
-    );
-    await expectImmutable(
-      () =>
-        prisma.work_reports.update({
-          where: { id: acceptedReportId },
-          data: { financialRuleId: null },
-        }),
-      "financial rule clear",
     );
 
     const nullGrossSubmitted = await request("/api/work-reports/mine", {

@@ -247,31 +247,11 @@ function AdminSections({ data }: { data: AdminDashboardData }) {
 
       <Section
         title="Financial overview"
-        description="Posted amounts come from reports already attached to a posted period. Calculated periods are not posted income."
-        href="/dashboard/financial-periods"
-        linkLabel="Financial periods"
+        description="Fund balances, wallet totals, settlements, and proxy payments."
+        href="/dashboard/funds"
+        linkLabel="Funds"
       >
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
-          <Stat
-            label="Posted gross income"
-            value={euros(finance.posted.grossEarningsCents)}
-            hint="Posted periods only"
-          />
-          <Stat
-            label="Posted rental allocation"
-            value={euros(finance.posted.rentalCents)}
-            hint="Posted snapshot"
-          />
-          <Stat
-            label="Posted remaining"
-            value={euros(finance.posted.remainingCents)}
-            hint="Shared profit on posted reports"
-          />
-          <Stat
-            label="Calculated, not posted"
-            value={String(finance.calculatedNotPostedCount)}
-            hint="Count only. Not income."
-          />
           <FundStat label="Reserve fund" fund={finance.reserve} />
           <FundStat label="Maintenance fund" fund={finance.maintenance} />
           <FundStat label="Rental fund" fund={finance.rental} />

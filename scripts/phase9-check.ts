@@ -277,23 +277,6 @@ async function main() {
   assert(rejected.status === 200, `reject ${rejected.status} ${messageOf(rejected.body)}`);
   assert((await countAction(rejectedReportId, "work_report.reject")) === 1, "reject did not write one audit row");
 
-  const rule = await request("/api/financial-rules", {
-    method: "POST",
-    cookie: adminCookie,
-    body: JSON.stringify({
-      glovoAccountId: account.id,
-      name: `Phase 9 ${stamp}`,
-      rentalShareBps: 2500,
-      reserveShareBps: 700,
-      maintenanceShareBps: 500,
-      remainingShareBps: 6300,
-      effectiveFrom: "2026-01-01",
-    }),
-  });
-  assert(rule.status === 201, `rule ${rule.status} ${messageOf(rule.body)}`);
-  const ruleId = String(asRecord(rule.body, "rule").id);
-  assert((await countAction(ruleId, "financial_rule.create")) === 1, "rule create did not write one audit row");
-
   const expense = await request("/api/expenses", {
     method: "POST",
     cookie: adminCookie,
@@ -308,36 +291,6 @@ async function main() {
   assert(expense.status === 201, `expense ${expense.status} ${messageOf(expense.body)}`);
   const expenseId = String(asRecord(expense.body, "expense").id);
   assert((await countAction(expenseId, "expense.create")) === 1, "expense create did not write one audit row");
-
-  const period = await request("/api/financial-periods", {
-    method: "POST",
-    cookie: adminCookie,
-    body: JSON.stringify({
-      glovoAccountId: account.id,
-      startDate: monday,
-      endDate: monday,
-      distributionMethod: "equal",
-    }),
-  });
-  assert(period.status === 201, `period ${period.status} ${messageOf(period.body)}`);
-  const periodId = String(asRecord(period.body, "period").id);
-  const calculated = await request(`/api/financial-periods/${periodId}/calculate`, {
-    method: "POST",
-    cookie: adminCookie,
-    body: JSON.stringify({}),
-  });
-  assert(calculated.status === 200, `calculate ${calculated.status} ${messageOf(calculated.body)}`);
-  const posted = await request(`/api/financial-periods/${periodId}/post`, {
-    method: "POST",
-    cookie: adminCookie,
-  });
-  assert(posted.status === 409, `period post ${posted.status} ${messageOf(posted.body)}`);
-  assert(
-    messageOf(posted.body).includes("Apply the Phase 8 ledger migration"),
-    `period post was not blocked by the unapplied migration: ${messageOf(posted.body)}`,
-  );
-  assert((await countAction(periodId, "financial_period.post")) === 0, "blocked period post committed an audit row");
-  console.log("period post and void remain blocked until the Phase 8 migrations are applied");
 
   const listed = await request(`/api/audit-logs?search=${encodeURIComponent(memberId)}&limit=1&page=1`, {
     cookie: adminCookie,

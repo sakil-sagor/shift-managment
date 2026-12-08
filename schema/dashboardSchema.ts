@@ -77,13 +77,6 @@ export type DashboardActivity = {
   createdAt: string;
 };
 
-export type PostedSnapshotTotals = {
-  grossEarningsCents: number;
-  rentalCents: number;
-  reserveCents: number;
-  maintenanceCents: number;
-  remainingCents: number;
-};
 
 export type DashboardWalletSettlement = {
   id: string;
@@ -120,8 +113,6 @@ export type AdminDashboard = {
     maintenance: FundBalance;
     rental: FundBalance;
     remaining: FundBalance;
-    posted: PostedSnapshotTotals;
-    calculatedNotPostedCount: number;
     walletBalanceCents: number;
     pendingSettlements: SettlementTotals;
     postedSettlements: SettlementTotals;

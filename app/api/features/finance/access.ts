@@ -80,22 +80,6 @@ export function rethrowFinance(error: unknown): never {
 
   const message = error instanceof Error ? error.message : "";
 
-  if (message.includes("invalid input value for enum") || message.includes("Expected FundKind")) {
-    throw new HTTPException(409, {
-      message: "Apply the Phase 8 ledger migration before posting rental or remaining funds.",
-    });
-  }
-
-  if (
-    message.includes("financial_periods_no_overlap") ||
-    message.includes("exclusion constraint") ||
-    message.includes("23P01")
-  ) {
-    throw new HTTPException(409, {
-      message: "This Glovo account already has a financial period covering those dates.",
-    });
-  }
-
   if (message.includes("wallet balance cannot be negative") || message.includes("fund balance cannot be negative")) {
     throw new HTTPException(409, { message: "The balance is too low for this operation." });
   }
@@ -104,17 +88,11 @@ export function rethrowFinance(error: unknown): never {
     throw new HTTPException(409, { message: "This financial record cannot be changed." });
   }
 
-  if (message.includes("voided financial period must reverse")) {
-    throw new HTTPException(409, {
-      message: "The period cannot be voided until every posted ledger entry is reversed.",
-    });
-  }
-
   if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") {
     const target = Array.isArray(error.meta?.target) ? error.meta.target.join(" ") : String(error.meta?.target ?? "");
 
     if (target.includes("effectiveFrom")) {
-      throw new HTTPException(409, { message: "A rule version already starts at that time." });
+      throw new HTTPException(409, { message: "A rate version already starts at that time." });
     }
 
     if (target.includes("idempotencyKey")) {

@@ -30,7 +30,6 @@ export type AuditLogSummary = {
   shiftAssignmentId: string | null;
   workReportId: string | null;
   scheduleWeekId: string | null;
-  financialPeriodId: string | null;
   createdAt: string;
 };
 
@@ -53,7 +52,6 @@ type RawAudit = {
   shiftAssignmentId: string | null;
   workReportId: string | null;
   scheduleWeekId: string | null;
-  financialPeriodId: string | null;
   createdAt: Date | string;
   before: Prisma.JsonValue | null;
   after: Prisma.JsonValue | null;
@@ -77,8 +75,6 @@ WITH resolved AS (
       shift_direct."glovoAccountId",
       assignment_direct."glovoAccountId",
       report_assignment."glovoAccountId",
-      rule."glovoAccountId",
-      period."glovoAccountId",
       expense."glovoAccountId",
       payment_assignment."glovoAccountId",
       NULLIF(a.after->>'glovoAccountId', ''),
@@ -112,12 +108,7 @@ WITH resolved AS (
       report_shift."scheduleWeekId",
       NULLIF(a.after->>'scheduleWeekId', ''),
       NULLIF(a.before->>'scheduleWeekId', '')
-    ) AS "scheduleWeekId",
-    COALESCE(
-      CASE WHEN a."entityType" = 'financial_periods' THEN a."entityId" END,
-      NULLIF(a.after->>'financialPeriodId', ''),
-      NULLIF(a.before->>'financialPeriodId', '')
-    ) AS "financialPeriodId"
+    ) AS "scheduleWeekId"
   FROM audit_logs a
   LEFT JOIN users u ON u.id = a."actorUserId"
   LEFT JOIN shifts shift_direct
@@ -129,10 +120,6 @@ WITH resolved AS (
     ON a."entityType" = 'work_reports' AND report.id = a."entityId"
   LEFT JOIN shift_assignments report_assignment ON report_assignment.id = report."shiftAssignmentId"
   LEFT JOIN shifts report_shift ON report_shift.id = report_assignment."shiftId"
-  LEFT JOIN financial_rules rule
-    ON a."entityType" = 'financial_rules' AND rule.id = a."entityId"
-  LEFT JOIN financial_periods period
-    ON a."entityType" = 'financial_periods' AND period.id = a."entityId"
   LEFT JOIN expenses expense
     ON a."entityType" = 'expenses' AND expense.id = a."entityId"
   LEFT JOIN proxy_payments payment
@@ -243,7 +230,6 @@ function toSummary(row: RawAudit): AuditLogSummary {
     shiftAssignmentId: row.shiftAssignmentId,
     workReportId: row.workReportId,
     scheduleWeekId: row.scheduleWeekId,
-    financialPeriodId: row.financialPeriodId,
     createdAt: asIso(row.createdAt),
   };
 }
@@ -263,7 +249,6 @@ const selectList = Prisma.sql`
     r."shiftAssignmentId",
     r."workReportId",
     r."scheduleWeekId",
-    r."financialPeriodId",
     r."createdAt",
     r.before,
     r.after
