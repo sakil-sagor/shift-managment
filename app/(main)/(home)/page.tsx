@@ -1,11 +1,11 @@
 import AuthLayout from "../auth/layout"
-import SignupForm from "../auth/sign-up/signup-form"
+import SignInForm from "../auth/sign-in/signin-form"
 
 const HomePage = () => {
   return (
     <div>
         <AuthLayout>
-            <SignupForm />
+            <SignInForm />
         </AuthLayout>
     </div>
   )

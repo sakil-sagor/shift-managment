@@ -137,7 +137,7 @@ const Navbar = ({ session }: { session: Session }) => {
               <Link href="tel:+1-310-756-8533" className="hidden lg:block">
                 <button className="flex cursor-pointer items-center space-x-2 rounded-lg bg-primary px-4 py-2 text-white transition-colors hover:bg-primary/90">
                   <Phone className="h-4 w-4" />
-                  <span className="inline">+34 631 {`86 64 32`}`</span>
+                  <span className="inline">+34 631 {`86 64 32`}</span>
                 </button>
               </Link>
               {/* Mobile Menu Button */}
