@@ -95,7 +95,7 @@ app.patch("/:id/close", requiresAdmin, async (c) => {
 /*
   @route    POST: /schedules/:id/shifts
   @access   admin
-  @desc     Add a shift to a draft schedule
+  @desc     Add a shift to a draft or published schedule
 */
 app.post("/:id/shifts", requiresAdmin, async (c) => {
   const params = (await validateInput({
@@ -115,7 +115,7 @@ app.post("/:id/shifts", requiresAdmin, async (c) => {
 /*
   @route    PUT: /schedules/:id/shifts/:shiftId
   @access   admin
-  @desc     Update a shift on a draft schedule
+  @desc     Update a shift on a draft or published schedule
 */
 app.put("/:id/shifts/:shiftId", requiresAdmin, async (c) => {
   const params = (await validateInput({
@@ -139,7 +139,7 @@ app.put("/:id/shifts/:shiftId", requiresAdmin, async (c) => {
 /*
   @route    DELETE: /schedules/:id/shifts/:shiftId
   @access   admin
-  @desc     Delete a shift from a draft schedule
+  @desc     Delete a shift from a draft or published schedule
 */
 app.delete("/:id/shifts/:shiftId", requiresAdmin, async (c) => {
   const params = (await validateInput({

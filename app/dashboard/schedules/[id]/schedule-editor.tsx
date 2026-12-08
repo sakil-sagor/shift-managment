@@ -109,7 +109,9 @@ const ScheduleEditor = ({ id }: { id: string }) => {
   const accountsQuery = useQuery<GlovoAccount[]>({
     queryKey: [activeAccountsQueryKey],
     queryFn: fetchActiveAccounts,
-    enabled: scheduleQuery.data?.status === "draft",
+    enabled:
+      scheduleQuery.data?.status === "draft" ||
+      scheduleQuery.data?.status === "published",
   });
 
   const summaryUrl = `/api/schedules/${id}/assignment-summary`;
@@ -233,7 +235,8 @@ const ScheduleEditor = ({ id }: { id: string }) => {
   });
 
   const schedule = scheduleQuery.data;
-  const editable = schedule?.status === "draft";
+  const editable =
+    schedule?.status === "draft" || schedule?.status === "published";
   const staffingEnabled =
     schedule?.status === "published" || schedule?.status === "closed";
   const busy =
@@ -366,9 +369,9 @@ const ScheduleEditor = ({ id }: { id: string }) => {
                   <ScheduleStatusBadge status={schedule.status} />
                 </div>
                 <p className="max-w-2xl text-sm text-muted-foreground">
-                  Europe/Madrid calendar week. Build shifts while draft, then
-                  publish to open staffing. Click a shift after publish to
-                  assign riders in the side panel.
+                  Europe/Madrid calendar week. Edit shifts while draft or
+                  published. Publish to open staffing, then click a shift to
+                  assign riders. Closed weeks are read-only.
                 </p>
                 <div className="flex flex-wrap gap-2">
                   <Badge variant="secondary">
@@ -420,8 +423,8 @@ const ScheduleEditor = ({ id }: { id: string }) => {
                 ) : null}
                 {schedule.status === "published" ? (
                   <p className="text-sm text-muted-foreground">
-                    Published schedules cannot be edited. Use the week board to
-                    staff each shift.
+                    This week is published. You can still edit shifts and use
+                    the week board to staff each one.
                   </p>
                 ) : null}
                 {schedule.status === "closed" ? (
@@ -475,9 +478,11 @@ const ScheduleEditor = ({ id }: { id: string }) => {
               <div>
                 <h2 className="text-lg font-medium">Week board</h2>
                 <p className="text-sm text-muted-foreground">
-                  {editable
-                    ? "Add and edit shifts per day. Times use Europe/Madrid."
-                    : "Select a shift to open staffing."}
+                  {editable && staffingEnabled
+                    ? "Add and edit shifts per day, or select a shift to open staffing. Times use Europe/Madrid."
+                    : editable
+                      ? "Add and edit shifts per day. Times use Europe/Madrid."
+                      : "Select a shift to review assignment history."}
                 </p>
               </div>
               {staffingEnabled ? (
@@ -914,9 +919,9 @@ const ScheduleEditor = ({ id }: { id: string }) => {
         onClose={() => setConfirmPublish(false)}
       >
         <p className="mb-5 text-sm text-muted-foreground">
-          Publish this week? Published schedules cannot be edited. Every shift
-          must use an active Glovo account, and at least one shift must be
-          scheduled.
+          Publish this week to open staffing? You can still edit shifts after
+          publishing. Every shift must use an active Glovo account, and at least
+          one shift must be scheduled.
         </p>
         <div className="flex justify-end gap-3 py-5">
           <Button
@@ -944,7 +949,7 @@ const ScheduleEditor = ({ id }: { id: string }) => {
       >
         <p className="mb-5 text-sm text-muted-foreground">
           Close this published week? Closed schedules are read-only and cannot
-          be reopened. Reject or cancel any open shift requests first. Approved
+          be edited. Reject or cancel any open shift requests first. Approved
           assignments stay in place.
         </p>
         <div className="flex justify-end gap-3 py-5">

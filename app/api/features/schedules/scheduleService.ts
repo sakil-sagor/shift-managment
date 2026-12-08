@@ -328,18 +328,10 @@ async function lockWeek(tx: WeekTransaction, id: string): Promise<LockedWeek> {
   };
 }
 
-function assertDraft(week: LockedWeek) {
-  if (week.status === ScheduleWeekStatus.draft) {
-    return;
+function assertEditable(week: LockedWeek) {
+  if (week.status === ScheduleWeekStatus.closed) {
+    throw new HTTPException(409, { message: "Closed schedules are read-only" });
   }
-
-  if (week.status === ScheduleWeekStatus.published) {
-    throw new HTTPException(409, {
-      message: "Published schedules cannot be edited",
-    });
-  }
-
-  throw new HTTPException(409, { message: "Closed schedules are read-only" });
 }
 
 async function findAccount(
@@ -681,7 +673,7 @@ export const scheduleService = {
     try {
       return await prisma.$transaction(async (tx) => {
         const week = await lockWeek(tx, scheduleId);
-        assertDraft(week);
+        assertEditable(week);
         const range = resolveShiftRange({
           weekStart: week.weekStart,
           date: input.date,
@@ -732,7 +724,7 @@ export const scheduleService = {
     try {
       return await prisma.$transaction(async (tx) => {
         const week = await lockWeek(tx, scheduleId);
-        assertDraft(week);
+        assertEditable(week);
         const existing = await tx.shifts.findFirst({
           where: { id: shiftId, scheduleWeekId: week.id },
           include: shiftInclude,
@@ -793,7 +785,7 @@ export const scheduleService = {
     try {
       return await prisma.$transaction(async (tx) => {
         const week = await lockWeek(tx, scheduleId);
-        assertDraft(week);
+        assertEditable(week);
         const existing = await tx.shifts.findFirst({
           where: { id: shiftId, scheduleWeekId: week.id },
           include: shiftInclude,
