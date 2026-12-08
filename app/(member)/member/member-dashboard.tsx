@@ -92,9 +92,14 @@ export function MemberDashboard() {
   });
 
   return (
-    <div className="space-y-8">
-      <div className="space-y-3">
-        <h1 className="text-2xl font-medium">Your dashboard</h1>
+    <div className="mx-auto w-full max-w-6xl space-y-6">
+      <header className="space-y-4 border-b pb-5">
+        <div className="space-y-1">
+          <h1 className="text-2xl font-semibold tracking-tight">Your dashboard</h1>
+          <p className="text-sm text-muted-foreground">
+            Completed shifts, accepted performance, and reports use these dates.
+          </p>
+        </div>
         <DateRangeFilter
           preset={preset}
           from={from}
@@ -113,10 +118,7 @@ export function MemberDashboard() {
             setTo(value);
           }}
         />
-        <p className="text-sm text-muted-foreground">
-          Completed shifts, accepted performance, and reports use these dates.
-        </p>
-      </div>
+      </header>
 
       {!enabled ? (
         <p className="text-sm text-destructive">Enter a start date on or before the end date.</p>

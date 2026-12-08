@@ -37,28 +37,39 @@ export function MyScheduleTabs() {
   );
 
   return (
-    <Tabs value={activeTab} onValueChange={onTabChange}>
-      <TabsList className="grid h-auto w-full grid-cols-2">
-        <TabsTrigger value={TAB_ALL} className="px-2 py-2 text-xs sm:text-sm">
+    <Tabs value={activeTab} onValueChange={onTabChange} className="gap-4">
+      <TabsList className="grid h-11 w-full grid-cols-2 rounded-xl bg-muted/80 p-1">
+        <TabsTrigger
+          value={TAB_ALL}
+          className="h-9 rounded-lg px-2 text-sm data-[state=active]:bg-background data-[state=active]:shadow-sm"
+        >
           All Schedule
         </TabsTrigger>
-        <TabsTrigger value={TAB_MINE} className="px-2 py-2 text-xs sm:text-sm">
-          My Assign Schedule
+        <TabsTrigger
+          value={TAB_MINE}
+          className="h-9 rounded-lg px-2 text-sm data-[state=active]:bg-background data-[state=active]:shadow-sm"
+        >
+          My Assignments
         </TabsTrigger>
       </TabsList>
 
-      <TabsContent value={TAB_ALL} className="mt-6 space-y-4">
-        <p className="text-sm text-muted-foreground">
-          Browse published weeks and request available shifts.
-        </p>
+      <TabsContent value={TAB_ALL} className="mt-0 space-y-4 focus-visible:outline-none">
+        <div className="space-y-1">
+          <h2 className="text-sm font-medium">Published weeks</h2>
+          <p className="text-sm text-muted-foreground">
+            Open a week to review shifts and request available slots.
+          </p>
+        </div>
         <MemberWeeks />
       </TabsContent>
 
-      <TabsContent value={TAB_MINE} className="mt-6 space-y-4">
-        <p className="text-sm text-muted-foreground">
-          Your requested and approved assignments. Pending requests can be
-          cancelled.
-        </p>
+      <TabsContent value={TAB_MINE} className="mt-0 space-y-4 focus-visible:outline-none">
+        <div className="space-y-1">
+          <h2 className="text-sm font-medium">Your assignments</h2>
+          <p className="text-sm text-muted-foreground">
+            Track requests and cancel pending ones before they are reviewed.
+          </p>
+        </div>
         <MyAssignments />
       </TabsContent>
     </Tabs>

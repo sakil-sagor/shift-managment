@@ -3,20 +3,23 @@ import { Suspense } from "react";
 
 const MySchedulePage = () => {
   return (
-    <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-medium">My Schedule</h1>
-        <p className="mt-1 text-sm text-muted-foreground">
-          View published schedules and manage your shift assignments.
+    <div className="mx-auto w-full max-w-6xl space-y-6">
+      <header className="space-y-1 border-b pb-5">
+        <h1 className="text-2xl font-semibold tracking-tight">My Schedule</h1>
+        <p className="text-sm text-muted-foreground">
+          Manage your shifts and track your assignments.
         </p>
-      </div>
-      <Suspense
-        fallback={
-          <p className="text-sm text-muted-foreground">Loading schedule…</p>
-        }
-      >
-        <MyScheduleTabs />
-      </Suspense>
+      </header>
+
+      <section aria-label="Schedule tabs" className="space-y-4">
+        <Suspense
+          fallback={
+            <p className="text-sm text-muted-foreground">Loading schedule…</p>
+          }
+        >
+          <MyScheduleTabs />
+        </Suspense>
+      </section>
     </div>
   );
 };
