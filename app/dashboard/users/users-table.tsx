@@ -24,6 +24,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { admin } from "@/lib/auth-client";
 import { formatDate } from "@/lib/date-format";
 import { PaginatedData } from "@/lib/dataTypes";
+import { signUpSchema } from "@/schema/authSchema";
 import {
   updateMemberFormSchema,
   type UpdateMemberFormValues,
@@ -42,6 +43,7 @@ import {
   Eye,
   MoreVertical,
   Pencil,
+  Plus,
   Power,
   PowerOff,
   Shield,
@@ -113,6 +115,7 @@ export const UsersTable = () => {
   const [roleFilter, setRoleFilter] = useState<PeopleRole | "">("");
   const [statusFilter, setStatusFilter] = useState<"active" | "banned" | "">("");
 
+  const [addUserOpen, setAddUserOpen] = useState(false);
   const [rolePerson, setRolePerson] = useState<PeoplePerson | null>(null);
   const [nextRole, setNextRole] = useState<PeopleRole>("user");
   const [editMember, setEditMember] = useState<EditMemberState | null>(null);
@@ -121,6 +124,40 @@ export const UsersTable = () => {
   const [banPerson, setBanPerson] = useState<PeoplePerson | null>(null);
   const [unbanPerson, setUnbanPerson] = useState<PeoplePerson | null>(null);
   const [deletePerson, setDeletePerson] = useState<PeoplePerson | null>(null);
+
+  const addUserForm = useForm({
+    resolver: yupResolver(signUpSchema),
+    defaultValues: {
+      name: "",
+      email: "",
+      password: "",
+    },
+  });
+
+  const addUserMutation = useMutation({
+    mutationFn: async (values: InferType<typeof signUpSchema>) => {
+      const { error, data: created } = await admin.createUser({
+        name: values.name,
+        email: values.email,
+        password: values.password,
+        role: "user",
+      });
+      if (error) {
+        throw new Error(error.message);
+      }
+      return created;
+    },
+    retry: 0,
+    onSuccess: async () => {
+      toast.success("User created");
+      setAddUserOpen(false);
+      addUserForm.reset({ name: "", email: "", password: "" });
+      await invalidatePeopleQueries(queryClient);
+    },
+    onError: (mutationError: Error) => {
+      toast.error(mutationError.message);
+    },
+  });
 
   useEffect(() => {
     const timer = setTimeout(() => {
@@ -529,6 +566,10 @@ export const UsersTable = () => {
             publicly; admins assign roles here.
           </p>
         </div>
+        <Button type="button" onClick={() => setAddUserOpen(true)}>
+          <Plus />
+          <span>Add User</span>
+        </Button>
       </div>
 
       <div className="rounded-xl border bg-card p-4 sm:p-6">
@@ -584,6 +625,95 @@ export const UsersTable = () => {
           onPaginationChange={setPagination}
         />
       </div>
+
+      <Modal
+        isOpen={addUserOpen}
+        onClose={() => {
+          setAddUserOpen(false);
+          addUserForm.reset({ name: "", email: "", password: "" });
+        }}
+        title="Add User"
+        isPending={addUserMutation.isPending}
+      >
+        <Form {...addUserForm}>
+          <form
+            onSubmit={addUserForm.handleSubmit((values) => {
+              addUserMutation.mutate(values);
+            })}
+          >
+            <FormFieldset disabled={addUserMutation.isPending}>
+              <p className="mb-4 text-sm text-muted-foreground">
+                Creates a Normal User account. Assign Member, Proxy Worker, or
+                Admin afterward with Change Role.
+              </p>
+              <FormField
+                control={addUserForm.control}
+                name="name"
+                render={({ field }) => (
+                  <FormItem>
+                    <FormLabel>Name</FormLabel>
+                    <FormControl>
+                      <Input placeholder="Name" {...field} />
+                    </FormControl>
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
+              <FormField
+                control={addUserForm.control}
+                name="email"
+                render={({ field }) => (
+                  <FormItem>
+                    <FormLabel>Email</FormLabel>
+                    <FormControl>
+                      <Input
+                        type="email"
+                        placeholder="Email"
+                        autoComplete="off"
+                        {...field}
+                      />
+                    </FormControl>
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
+              <FormField
+                control={addUserForm.control}
+                name="password"
+                render={({ field }) => (
+                  <FormItem>
+                    <FormLabel>Password</FormLabel>
+                    <FormControl>
+                      <Input
+                        type="password"
+                        placeholder="Password"
+                        autoComplete="new-password"
+                        {...field}
+                      />
+                    </FormControl>
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
+              <div className="flex justify-end gap-3 py-5">
+                <Button
+                  type="button"
+                  variant="secondary"
+                  onClick={() => {
+                    setAddUserOpen(false);
+                    addUserForm.reset({ name: "", email: "", password: "" });
+                  }}
+                >
+                  Cancel
+                </Button>
+                <Button type="submit" isLoading={addUserMutation.isPending}>
+                  Add
+                </Button>
+              </div>
+            </FormFieldset>
+          </form>
+        </Form>
+      </Modal>
 
       <Modal
         isOpen={rolePerson !== null}
