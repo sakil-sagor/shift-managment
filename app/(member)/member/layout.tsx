@@ -1,4 +1,5 @@
-import { MemberHeader } from "@/app/(member)/member/member-ui";
+import DashboardChrome from "@/app/dashboard/_components/dashboard-chrome";
+import { memberNavItems } from "@/app/dashboard/_components/sidebar/nav-config";
 import { getSession } from "@/lib/auth";
 import prisma from "@/lib/prisma";
 import { redirect } from "next/navigation";
@@ -28,10 +29,7 @@ const MemberLayout = async ({ children }: { children: React.ReactNode }) => {
   }
 
   return (
-    <div className="min-h-screen bg-zinc-50 dark:bg-background">
-      <MemberHeader name={session.user.name} />
-      <main className="mx-auto w-full max-w-5xl px-4 py-6 sm:px-6">{children}</main>
-    </div>
+    <DashboardChrome navItems={memberNavItems}>{children}</DashboardChrome>
   );
 };
 

@@ -3,14 +3,15 @@
 import { requestJson } from "@/app/dashboard/schedules/schedules-api";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { signOut } from "@/lib/auth-client";
-import type { MemberWeekDetail, MemberWeekSummary, ShiftAvailability } from "@/schema/assignmentSchema";
+import type {
+  MemberWeekDetail,
+  MemberWeekSummary,
+  ShiftAvailability,
+} from "@/schema/assignmentSchema";
 import type { PaginatedData } from "@/lib/dataTypes";
 import { formatCalendarDate } from "@/lib/madrid-time";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { LogOut } from "lucide-react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 
 export const memberShiftPrefix = "/api/member-shifts";
@@ -26,58 +27,11 @@ export function invalidateMemberShiftQueries(
   });
 }
 
-export function MemberHeader({ name }: { name: string }) {
-  const router = useRouter();
-
-  return (
-    <header className="border-b bg-background">
-      <div className="mx-auto flex w-full max-w-5xl flex-wrap items-center justify-between gap-3 px-4 py-4 sm:px-6">
-        <div>
-          <p className="text-sm text-muted-foreground">Rider shifts</p>
-          <p className="font-medium">{name}</p>
-        </div>
-        <nav className="flex flex-wrap items-center gap-2">
-          <Button variant="ghost" asChild>
-            <Link href="/member">Home</Link>
-          </Button>
-          <Button variant="ghost" asChild>
-            <Link href="/member#weeks">Weeks</Link>
-          </Button>
-          <Button variant="ghost" asChild>
-            <Link href="/member/assignments">My assignments</Link>
-          </Button>
-          <Button variant="ghost" asChild>
-            <Link href="/member/reports">Reports</Link>
-          </Button>
-          <Button variant="ghost" asChild>
-            <Link href="/profile">Profile</Link>
-          </Button>
-          <Button
-            variant="outline"
-            onClick={() => {
-              void signOut({
-                fetchOptions: {
-                  onSuccess: () => {
-                    router.push("/auth/sign-in");
-                    router.refresh();
-                  },
-                  onError: (context) => {
-                    toast.error(context.error.message);
-                  },
-                },
-              });
-            }}
-          >
-            <LogOut />
-            Sign out
-          </Button>
-        </nav>
-      </div>
-    </header>
-  );
-}
-
-export function AvailabilityBadge({ availability }: { availability: ShiftAvailability }) {
+export function AvailabilityBadge({
+  availability,
+}: {
+  availability: ShiftAvailability;
+}) {
   if (availability === "approved") {
     return <Badge variant="success">Approved</Badge>;
   }
@@ -122,7 +76,7 @@ export function AssignmentStatusBadge({
 }
 
 export function MemberWeeks() {
-  const url = `${memberShiftPrefix}/weeks?page=1&limit=20`;
+  const url = `${memberShiftPrefix}/weeks?page=1&limit=20&status=published`;
   const query = useQuery<PaginatedData<MemberWeekSummary>>({
     queryKey: [url],
     queryFn: () => requestJson<PaginatedData<MemberWeekSummary>>(url),
@@ -137,7 +91,9 @@ export function MemberWeeks() {
   }
 
   if (query.data.data.length === 0) {
-    return <p className="text-sm text-muted-foreground">No published weeks yet.</p>;
+    return (
+      <p className="text-sm text-muted-foreground">No published weeks yet.</p>
+    );
   }
 
   return (
@@ -148,11 +104,15 @@ export function MemberWeeks() {
           href={`/member/weeks/${week.id}`}
           className="rounded-xl border bg-card p-4 transition-colors hover:bg-accent"
         >
-          <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
             <p className="font-medium">
-              {formatCalendarDate(week.weekStart)} – {formatCalendarDate(week.weekEnd)}
+              {formatCalendarDate(week.weekStart)} –{" "}
+              {formatCalendarDate(week.weekEnd)}
             </p>
-            <Badge variant={week.status === "published" ? "success" : "outline"}>
+            <Badge
+              variant={week.status === "published" ? "success" : "outline"}
+              className="w-fit"
+            >
               {week.status === "published" ? "Published" : "Closed"}
             </Badge>
           </div>
@@ -175,7 +135,9 @@ export function MemberWeek({ id }: { id: string }) {
   });
   const requestShift = useMutation({
     mutationFn: (shiftId: string) =>
-      requestJson(`${memberShiftPrefix}/shifts/${shiftId}/requests`, { method: "POST" }),
+      requestJson(`${memberShiftPrefix}/shifts/${shiftId}/requests`, {
+        method: "POST",
+      }),
     retry: 0,
     onSuccess: async () => {
       toast.success("Shift requested");
@@ -200,32 +162,43 @@ export function MemberWeek({ id }: { id: string }) {
     <div className="space-y-4">
       <div>
         <Button variant="outline" asChild>
-          <Link href="/member#weeks">All weeks</Link>
+          <Link href="/member/my-schedule">All Schedule</Link>
         </Button>
         <h1 className="mt-4 text-2xl font-medium">
-          {formatCalendarDate(week.weekStart)} – {formatCalendarDate(week.weekEnd)}
+          {formatCalendarDate(week.weekStart)} –{" "}
+          {formatCalendarDate(week.weekEnd)}
         </h1>
-        <p className="text-sm text-muted-foreground">Times use Europe/Madrid.</p>
+        <p className="text-sm text-muted-foreground">
+          Times use Europe/Madrid.
+        </p>
       </div>
       {week.shifts.length === 0 ? (
-        <p className="text-sm text-muted-foreground">No scheduled shifts this week.</p>
+        <p className="text-sm text-muted-foreground">
+          No scheduled shifts this week.
+        </p>
       ) : (
         <div className="grid gap-3">
           {week.shifts.map((shift) => (
-            <article key={shift.id} className="rounded-xl border bg-card p-4">
-              <div className="flex flex-wrap items-start justify-between gap-3">
-                <div>
+            <article
+              key={shift.id}
+              className="rounded-xl border bg-card p-4"
+            >
+              <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-start sm:justify-between">
+                <div className="min-w-0">
                   <p className="font-medium">
                     {shift.date} {shift.startTime}–{shift.endTime}
                     {shift.endDate !== shift.date ? " next day" : ""}
                   </p>
-                  <p className="text-sm text-muted-foreground">{shift.glovoAccountLabel}</p>
+                  <p className="text-sm text-muted-foreground break-words">
+                    {shift.glovoAccountLabel}
+                  </p>
                 </div>
                 <AvailabilityBadge availability={shift.availability} />
               </div>
-              {week.profileStatus === "active" && shift.availability === "available" ? (
+              {week.profileStatus === "active" &&
+              shift.availability === "available" ? (
                 <Button
-                  className="mt-3"
+                  className="mt-3 w-full sm:w-auto"
                   isLoading={requestShift.isPending}
                   onClick={() => requestShift.mutate(shift.id)}
                 >

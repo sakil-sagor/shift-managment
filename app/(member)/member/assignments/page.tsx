@@ -1,12 +1,7 @@
-import { MyAssignments } from "@/app/(member)/member/my-assignments";
+import { redirect } from "next/navigation";
 
 const MemberAssignmentsPage = () => {
-  return (
-    <div className="space-y-4">
-      <h1 className="text-2xl font-medium">My assignments</h1>
-      <MyAssignments />
-    </div>
-  );
+  redirect("/member/my-schedule?tab=mine");
 };
 
 export default MemberAssignmentsPage;

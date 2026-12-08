@@ -48,12 +48,14 @@ export function MyAssignments() {
     <div className="grid gap-3">
       {query.data.data.map((assignment) => (
         <article key={assignment.id} className="rounded-xl border bg-card p-4">
-          <div className="flex flex-wrap items-start justify-between gap-3">
-            <div>
+          <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-start sm:justify-between">
+            <div className="min-w-0">
               <p className="font-medium">
                 {assignment.date} {assignment.startTime}–{assignment.endTime}
               </p>
-              <p className="text-sm text-muted-foreground">{assignment.glovoAccountLabel}</p>
+              <p className="text-sm break-words text-muted-foreground">
+                {assignment.glovoAccountLabel}
+              </p>
               {assignment.decisionNote ? (
                 <p className="mt-2 text-sm">{assignment.decisionNote}</p>
               ) : null}
@@ -62,7 +64,7 @@ export function MyAssignments() {
           </div>
           {assignment.status === "requested" ? (
             <Button
-              className="mt-3"
+              className="mt-3 w-full sm:w-auto"
               variant="outline"
               isLoading={cancelRequest.isPending}
               onClick={() => cancelRequest.mutate(assignment.id)}

@@ -171,7 +171,7 @@ function MemberSections({ data }: { data: MemberDashboard }) {
       <section className="space-y-3">
         <div className="flex flex-wrap items-end justify-between gap-2">
           <h2 className="text-lg font-medium">Upcoming shifts</h2>
-          <Link href="/member/assignments" className="text-sm underline">
+          <Link href="/member/my-schedule?tab=mine" className="text-sm underline">
             My assignments
           </Link>
         </div>
