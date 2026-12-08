@@ -78,6 +78,23 @@ function shiftHeading(shift: AssignmentSummaryShift): string {
   return `${formatWeekdayDate(shift.date)} · ${span}`;
 }
 
+function eurosToCents(value: string): number | null {
+  const trimmed = value.trim();
+  if (!/^\d+(\.\d{1,2})?$/.test(trimmed)) {
+    return null;
+  }
+  const [whole, fraction = ""] = trimmed.split(".");
+  const cents = Number(whole) * 100 + Number((fraction + "00").slice(0, 2));
+  return Number.isInteger(cents) && cents > 0 ? cents : null;
+}
+
+function formatRate(cents: number | null | undefined): string {
+  if (cents === null || cents === undefined) {
+    return "No hourly rate";
+  }
+  return `€${(cents / 100).toFixed(2)}/hr`;
+}
+
 export function ShiftStaffingSheet({
   open,
   onOpenChange,
@@ -92,6 +109,7 @@ export function ShiftStaffingSheet({
   const queryClient = useQueryClient();
   const [memberProfileId, setMemberProfileId] = useState("");
   const [proxyWorkerId, setProxyWorkerId] = useState("");
+  const [hourlyRateEuros, setHourlyRateEuros] = useState("");
   const [note, setNote] = useState("");
   const writable = weekStatus === "published";
   const shiftId = shift?.id ?? null;
@@ -100,6 +118,7 @@ export function ShiftStaffingSheet({
     if (!open) {
       setMemberProfileId("");
       setProxyWorkerId("");
+      setHourlyRateEuros("");
       setNote("");
     }
   }, [open, shiftId]);
@@ -137,6 +156,7 @@ export function ShiftStaffingSheet({
     onSuccess: async () => {
       toast.success("Assignment updated");
       setNote("");
+      setHourlyRateEuros("");
       await invalidateStaffing(queryClient);
     },
     onError: (error: Error) => {
@@ -158,10 +178,25 @@ export function ShiftStaffingSheet({
       };
     }
 
+    const hourlyRateCents = eurosToCents(hourlyRateEuros);
+    if (hourlyRateCents === null) {
+      toast.error("Enter a valid hourly rate in euros, for example 10.00.");
+      return null;
+    }
+
     return {
       proxyWorkerId,
+      hourlyRateCents,
       decisionNote: note.trim() || null,
     };
+  }
+
+  function submitAssign(url: string, method: string) {
+    const body = assigneeBody();
+    if (!body) {
+      return;
+    }
+    run.mutate({ url, method, body });
   }
 
   return (
@@ -202,7 +237,7 @@ export function ShiftStaffingSheet({
                     Assigned ·{" "}
                     {shift.approved.assigneeKind === "member"
                       ? shift.approved.memberName
-                      : shift.approved.proxyDisplayName}
+                      : `${shift.approved.proxyDisplayName} · ${formatRate(shift.approved.hourlyRateCents)}`}
                   </Badge>
                 ) : (
                   <Badge variant="outline">Unassigned</Badge>
@@ -245,7 +280,7 @@ export function ShiftStaffingSheet({
                             <p className="text-sm text-muted-foreground">
                               {row.assigneeKind === "member"
                                 ? "Member"
-                                : "Proxy worker"}
+                                : `Proxy worker · ${formatRate(row.hourlyRateCents)}`}
                               {row.memberStatus === "inactive"
                                 ? " · inactive member"
                                 : ""}
@@ -322,6 +357,34 @@ export function ShiftStaffingSheet({
                                 Cancel
                               </Button>
                             ) : null}
+                            {row.status === "approved" &&
+                            row.assigneeKind === "proxy" &&
+                            row.hourlyRateCents === null ? (
+                              <Button
+                                type="button"
+                                size="sm"
+                                disabled={
+                                  run.isPending || !hourlyRateEuros.trim()
+                                }
+                                onClick={() => {
+                                  const hourlyRateCents =
+                                    eurosToCents(hourlyRateEuros);
+                                  if (hourlyRateCents === null) {
+                                    toast.error(
+                                      "Enter a valid hourly rate in euros, for example 10.00.",
+                                    );
+                                    return;
+                                  }
+                                  run.mutate({
+                                    url: `/api/assignments/${row.id}/proxy-rate`,
+                                    method: "PATCH",
+                                    body: { hourlyRateCents },
+                                  });
+                                }}
+                              >
+                                Save hourly rate
+                              </Button>
+                            ) : null}
                           </div>
                         ) : null}
                       </div>
@@ -388,6 +451,21 @@ export function ShiftStaffingSheet({
                           ))}
                         </select>
                       </label>
+                      {proxyWorkerId ||
+                      (shift.approved?.assigneeKind === "proxy" &&
+                        shift.approved.hourlyRateCents === null) ? (
+                        <label className="space-y-1.5 text-sm">
+                          <span className="font-medium">Hourly rate (EUR)</span>
+                          <Input
+                            inputMode="decimal"
+                            placeholder="10.00"
+                            value={hourlyRateEuros}
+                            onChange={(event) =>
+                              setHourlyRateEuros(event.target.value)
+                            }
+                          />
+                        </label>
+                      ) : null}
                     </div>
                     <div className="flex flex-wrap gap-2">
                       {shift.approved ? (
@@ -399,11 +477,10 @@ export function ShiftStaffingSheet({
                             (!memberProfileId && !proxyWorkerId)
                           }
                           onClick={() =>
-                            run.mutate({
-                              url: `/api/assignments/${shift.approved?.assignmentId}/reassign`,
-                              method: "POST",
-                              body: assigneeBody(),
-                            })
+                            submitAssign(
+                              `/api/assignments/${shift.approved?.assignmentId}/reassign`,
+                              "POST",
+                            )
                           }
                         >
                           Reassign
@@ -416,11 +493,10 @@ export function ShiftStaffingSheet({
                             (!memberProfileId && !proxyWorkerId)
                           }
                           onClick={() =>
-                            run.mutate({
-                              url: `/api/shifts/${shift.id}/assignments`,
-                              method: "POST",
-                              body: assigneeBody(),
-                            })
+                            submitAssign(
+                              `/api/shifts/${shift.id}/assignments`,
+                              "POST",
+                            )
                           }
                         >
                           Assign

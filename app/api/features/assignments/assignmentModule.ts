@@ -6,10 +6,12 @@ import {
   assignmentListQuerySchema,
   assignmentSummaryParamsSchema,
   decisionBodySchema,
+  setProxyRateSchema,
   shiftIdParamSchema,
   type AssignBody,
   type AssignmentListQuery,
   type DecisionBody,
+  type SetProxyRateInput,
 } from "@/schema/assignmentSchema";
 import { Hono } from "hono";
 import { assignmentService } from "./assignmentService";
@@ -99,6 +101,24 @@ app.post("/:id/reassign", requiresAdmin, async (c) => {
     data: await readJson(c),
   })) as AssignBody;
   return c.json(await assignmentService.reassign(params.id, body));
+});
+
+/*
+  @route    PATCH: /assignments/:id/proxy-rate
+  @access   admin
+*/
+app.patch("/:id/proxy-rate", requiresAdmin, async (c) => {
+  const params = (await validateInput({
+    type: "param",
+    schema: assignmentIdSchema,
+    data: c.req.param(),
+  })) as { id: string };
+  const body = (await validateInput({
+    type: "form",
+    schema: setProxyRateSchema,
+    data: await readJson(c),
+  })) as SetProxyRateInput;
+  return c.json(await assignmentService.setProxyRate(params.id, body));
 });
 
 export const scheduleAssignmentRoutes = new Hono();

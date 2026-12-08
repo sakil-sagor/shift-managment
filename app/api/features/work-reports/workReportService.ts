@@ -1,4 +1,5 @@
 import { getPaginationQuery } from "@/app/api/lib/pagination";
+import { createProxyPaymentInTx } from "@/app/api/features/proxy-payments/proxyPaymentService";
 import { getSession } from "@/lib/auth";
 import {
   MadridTimeError,
@@ -1302,6 +1303,23 @@ export const workReportService = {
           before: auditPayload(current),
           after: auditPayload(snapshot),
         });
+
+        const assignment = await tx.shift_assignments.findUnique({
+          where: { id: current.shiftAssignmentId },
+          select: {
+            proxyWorkerId: true,
+            memberProfileId: true,
+            hourlyRateCents: true,
+          },
+        });
+
+        if (assignment?.proxyWorkerId && !assignment.memberProfileId) {
+          await createProxyPaymentInTx(tx, {
+            workReportId: current.id,
+            actorUserId,
+          });
+        }
+
         return current.id;
       });
 

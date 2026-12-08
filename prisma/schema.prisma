@@ -248,6 +248,7 @@ model shift_assignments {
   memberProfile    member_profiles? @relation(fields: [memberProfileId], references: [id], onDelete: Restrict)
   proxyWorkerId    String?
   proxyWorker      proxy_workers?   @relation(fields: [proxyWorkerId], references: [id], onDelete: Restrict)
+  hourlyRateCents  Int?
   assigneeKey      String
   glovoAccountId   String
   glovoAccount     glovo_accounts   @relation(fields: [glovoAccountId], references: [id], onDelete: Restrict)

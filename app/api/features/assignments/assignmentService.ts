@@ -1,4 +1,5 @@
 import { getPaginationQuery } from "@/app/api/lib/pagination";
+import { createProxyPaymentInTx } from "@/app/api/features/proxy-payments/proxyPaymentService";
 import { getSession } from "@/lib/auth";
 import {
   addCalendarDays,
@@ -30,6 +31,7 @@ import type {
   MemberWeekDetail,
   MemberWeekListQuery,
   MemberWeekSummary,
+  SetProxyRateInput,
   ShiftAvailability,
 } from "@/schema/assignmentSchema";
 import { HTTPException } from "hono/http-exception";
@@ -626,6 +628,7 @@ async function insertApproved(
     assignee: ResolvedAssignee;
     actorUserId: string;
     decisionNote: string | null;
+    hourlyRateCents: number | null;
   },
 ): Promise<AssignmentRecord> {
   const reviewedAt = new Date();
@@ -633,6 +636,7 @@ async function insertApproved(
     data: {
       shiftId: input.shift.id,
       ...assigneeFields(input.assignee),
+      hourlyRateCents: input.hourlyRateCents,
       glovoAccountId: input.shift.glovoAccountId,
       startsAt: input.shift.startsAt,
       endsAt: input.shift.endsAt,
@@ -650,6 +654,7 @@ async function promoteRequested(
   row: AssignmentRecord,
   actorUserId: string,
   decisionNote: string | null,
+  hourlyRateCents: number | null,
 ): Promise<AssignmentRecord> {
   const reviewedAt = new Date();
   const updated = await tx.shift_assignments.updateMany({
@@ -659,6 +664,7 @@ async function promoteRequested(
       reviewedAt,
       reviewedByUserId: actorUserId,
       decisionNote,
+      hourlyRateCents,
     },
   });
 
@@ -667,6 +673,19 @@ async function promoteRequested(
   }
 
   return loadAssignment(tx, row.id);
+}
+
+function resolveAssignHourlyRate(input: AssignBody): number | null {
+  if (input.proxyWorkerId) {
+    if (typeof input.hourlyRateCents !== "number" || input.hourlyRateCents <= 0) {
+      throw new HTTPException(400, {
+        message: "Hourly rate is required for a proxy worker.",
+      });
+    }
+    return input.hourlyRateCents;
+  }
+
+  return null;
 }
 
 async function rejectOtherRequests(
@@ -737,6 +756,7 @@ function mapAdmin(row: AssignmentRecord): AdminAssignment {
     proxyWorkerId: row.proxyWorker?.id ?? null,
     proxyDisplayName: row.proxyWorker?.displayName ?? null,
     proxyStatus: row.proxyWorker?.status ?? null,
+    hourlyRateCents: row.hourlyRateCents,
     glovoAccountLabel: row.shift.glovoAccount.label,
     ...madridFields(row.startsAt, row.endsAt),
     requestedAt: row.requestedAt.toISOString(),
@@ -796,6 +816,7 @@ function toApprovedAssignee(row: AssignmentRecord): AssignmentSummaryShift["appr
     proxyWorkerId: mapped.proxyWorkerId,
     proxyDisplayName: mapped.proxyDisplayName,
     proxyStatus: mapped.proxyStatus,
+    hourlyRateCents: mapped.hourlyRateCents,
   };
 }
 
@@ -808,6 +829,7 @@ async function approveResolved(
     actorUserId: string;
     decisionNote: string | null;
     audience: "member" | "admin";
+    hourlyRateCents: number | null;
   },
 ): Promise<{ row: AssignmentRecord; promoted: boolean }> {
   assertSameMadridDate(input.shift.startsAt, input.shift.endsAt);
@@ -837,7 +859,13 @@ async function approveResolved(
 
   const promoted = open?.status === AssignmentStatus.requested;
   const row = promoted
-    ? await promoteRequested(tx, open, input.actorUserId, input.decisionNote)
+    ? await promoteRequested(
+        tx,
+        open,
+        input.actorUserId,
+        input.decisionNote,
+        input.hourlyRateCents,
+      )
     : await insertApproved(tx, input);
 
   await rejectOtherRequests(tx, {
@@ -937,6 +965,7 @@ export const assignmentService = {
           actorUserId,
           decisionNote: cleanNote(input.decisionNote),
           audience: "admin",
+          hourlyRateCents: resolveAssignHourlyRate(input),
         });
         await writeAudit(tx, {
           actorUserId,
@@ -1003,6 +1032,7 @@ export const assignmentService = {
           existing,
           actorUserId,
           cleanNote(input.decisionNote),
+          existing.hourlyRateCents,
         );
         await rejectOtherRequests(tx, {
           shiftId: existing.shiftId,
@@ -1140,6 +1170,7 @@ export const assignmentService = {
         await assertNoWorkReport(tx, existing.id, "reassign");
         const assignee = await resolveAssignee(tx, input);
         assertAssigneeActive(assignee);
+        const hourlyRateCents = resolveAssignHourlyRate(input);
 
         if (assignee.assigneeKey === existing.assigneeKey) {
           throw new HTTPException(409, {
@@ -1184,12 +1215,13 @@ export const assignmentService = {
 
         const promoted = open?.status === AssignmentStatus.requested;
         const replacement = promoted
-          ? await promoteRequested(tx, open, actorUserId, decisionNote)
+          ? await promoteRequested(tx, open, actorUserId, decisionNote, hourlyRateCents)
           : await insertApproved(tx, {
               shift: loaded.shift,
               assignee,
               actorUserId,
               decisionNote,
+              hourlyRateCents,
             });
         await rejectOtherRequests(tx, {
           shiftId: existing.shiftId,
@@ -1215,6 +1247,88 @@ export const assignmentService = {
           ),
         });
         return replacement;
+      });
+
+      return mapAdmin(row);
+    } catch (error) {
+      rethrowAssignmentError(error);
+    }
+  },
+
+  setProxyRate: async (id: string, input: SetProxyRateInput) => {
+    const actorUserId = await requireAdminId();
+
+    try {
+      const row = await prisma.$transaction(async (tx) => {
+        const existing = await loadAssignment(tx, id);
+
+        if (existing.status !== AssignmentStatus.approved) {
+          throw new HTTPException(409, {
+            message: "Only an approved assignment can receive a proxy rate.",
+          });
+        }
+
+        if (!existing.proxyWorkerId || existing.memberProfileId) {
+          throw new HTTPException(409, {
+            message: "Hourly rate can only be set on a proxy assignment.",
+          });
+        }
+
+        const updated = await tx.shift_assignments.updateMany({
+          where: {
+            id: existing.id,
+            status: AssignmentStatus.approved,
+            proxyWorkerId: { not: null },
+          },
+          data: { hourlyRateCents: input.hourlyRateCents },
+        });
+
+        if (updated.count !== 1) {
+          throw new HTTPException(409, {
+            message: "This assignment can no longer receive a proxy rate.",
+          });
+        }
+
+        const next = await loadAssignment(tx, existing.id);
+        await writeAudit(tx, {
+          actorUserId,
+          action: "assignment.set_proxy_rate",
+          entityId: next.id,
+          before: {
+            id: existing.id,
+            shiftId: existing.shiftId,
+            glovoAccountId: existing.glovoAccountId,
+            hourlyRateCents: existing.hourlyRateCents,
+          },
+          after: {
+            id: next.id,
+            shiftId: next.shiftId,
+            glovoAccountId: next.glovoAccountId,
+            hourlyRateCents: next.hourlyRateCents,
+          },
+        });
+
+        const report = await tx.work_reports.findUnique({
+          where: { shiftAssignmentId: next.id },
+          select: {
+            id: true,
+            status: true,
+            proxyPayment: { select: { id: true } },
+          },
+        });
+
+        if (
+          report?.status === "accepted" &&
+          !report.proxyPayment &&
+          next.hourlyRateCents !== null
+        ) {
+          await createProxyPaymentInTx(tx, {
+            workReportId: report.id,
+            actorUserId,
+          });
+        }
+
+        return next;
       });
 
       return mapAdmin(row);

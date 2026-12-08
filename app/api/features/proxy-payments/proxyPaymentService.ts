@@ -1,8 +1,9 @@
 import { getPaginationQuery } from "@/app/api/lib/pagination";
 import { rethrowFinance, requireAdminId, setActor, writeAudit, type Tx } from "@/app/api/features/finance/access";
 import { proxyPayCents } from "@/lib/finance-money";
-import { madridLocalToUtc } from "@/lib/madrid-time";
+import { addCalendarDays, isValidDateOnly, madridLocalToUtc } from "@/lib/madrid-time";
 import prisma from "@/lib/prisma";
+import { Prisma } from "@/prisma/generated/client";
 import { ProxyPaymentStatus, WorkReportStatus } from "@/prisma/generated/enums";
 import type {
   CreateProxyPaymentInput,
@@ -26,7 +27,48 @@ const paymentSelect = {
   voidedAt: true,
   proxyWorker: { select: { displayName: true } },
   shiftAssignment: { select: { glovoAccountId: true, glovoAccount: { select: { label: true } }, startsAt: true } },
+  workReport: { select: { actualStartsAt: true } },
 } as const;
+
+function workReportDateRange(from?: string, to?: string): { gte?: Date; lt?: Date } {
+  if (from && !isValidDateOnly(from)) {
+    throw new HTTPException(400, { message: "Enter a valid date." });
+  }
+
+  if (to && !isValidDateOnly(to)) {
+    throw new HTTPException(400, { message: "Enter a valid date." });
+  }
+
+  if (from && to && from > to) {
+    throw new HTTPException(400, {
+      message: "The start date must be on or before the end date.",
+    });
+  }
+
+  return {
+    ...(from ? { gte: madridLocalToUtc(from, "00:00") } : {}),
+    ...(to ? { lt: madridLocalToUtc(addCalendarDays(to, 1), "00:00") } : {}),
+  };
+}
+
+function buildPaymentWhere(query: ProxyPaymentListQuery): Prisma.proxy_paymentsWhereInput {
+  const search = typeof query.search === "string" ? query.search.trim() : "";
+  const dateRange =
+    query.from || query.to ? workReportDateRange(query.from, query.to) : undefined;
+  const hasDateFilter = Boolean(dateRange?.gte || dateRange?.lt);
+
+  return {
+    ...(query.proxyWorkerId ? { proxyWorkerId: query.proxyWorkerId } : {}),
+    ...(query.status ? { status: query.status } : {}),
+    ...(search
+      ? { proxyWorker: { displayName: { contains: search, mode: "insensitive" } } }
+      : {}),
+    ...(hasDateFilter ? { workReport: { actualStartsAt: dateRange } } : {}),
+    ...(query.glovoAccountId
+      ? { shiftAssignment: { glovoAccountId: query.glovoAccountId } }
+      : {}),
+  };
+}
 
 function toPayment(row: {
   id: string;
@@ -42,6 +84,7 @@ function toPayment(row: {
   voidedAt: Date | null;
   proxyWorker: { displayName: string };
   shiftAssignment: { glovoAccountId: string; startsAt: Date; glovoAccount: { label: string } };
+  workReport: { actualStartsAt: Date };
 }) {
   return {
     id: row.id,
@@ -52,6 +95,7 @@ function toPayment(row: {
     glovoAccountId: row.shiftAssignment.glovoAccountId,
     glovoAccountLabel: row.shiftAssignment.glovoAccount.label,
     shiftStartsAt: row.shiftAssignment.startsAt.toISOString(),
+    workDate: row.workReport.actualStartsAt.toISOString(),
     hourlyRateCents: row.hourlyRateCents,
     minutesWorked: row.minutesWorked,
     amountCents: row.amountCents,
@@ -85,6 +129,84 @@ async function writeEvent(
       actorUserId: input.actorUserId,
     },
   });
+}
+
+export async function createProxyPaymentInTx(
+  tx: Tx,
+  input: { workReportId: string; actorUserId: string },
+): Promise<string> {
+  const report = await tx.work_reports.findUnique({
+    where: { id: input.workReportId },
+    include: {
+      shiftAssignment: {
+        select: {
+          id: true,
+          proxyWorkerId: true,
+          memberProfileId: true,
+          hourlyRateCents: true,
+        },
+      },
+      proxyPayment: { select: { id: true } },
+    },
+  });
+
+  if (!report) {
+    throw new HTTPException(404, { message: "Work report not found" });
+  }
+
+  if (report.status !== WorkReportStatus.accepted) {
+    throw new HTTPException(409, { message: "Only an accepted proxy report can be paid." });
+  }
+
+  if (!report.shiftAssignment.proxyWorkerId || report.shiftAssignment.memberProfileId) {
+    throw new HTTPException(409, { message: "This report is not for a proxy worker." });
+  }
+
+  if (report.proxyPayment) {
+    return report.proxyPayment.id;
+  }
+
+  const hourlyRateCents = report.shiftAssignment.hourlyRateCents;
+  if (hourlyRateCents === null || hourlyRateCents <= 0) {
+    throw new HTTPException(409, {
+      message: "Set an hourly rate on this proxy assignment in the schedule before accepting.",
+    });
+  }
+
+  const amountCents = proxyPayCents(hourlyRateCents, report.minutesWorked);
+  const created = await tx.proxy_payments.create({
+    data: {
+      proxyWorkerId: report.shiftAssignment.proxyWorkerId,
+      shiftAssignmentId: report.shiftAssignmentId,
+      workReportId: report.id,
+      hourlyRateCents,
+      minutesWorked: report.minutesWorked,
+      amountCents,
+    },
+    select: { id: true },
+  });
+  await writeEvent(tx, {
+    proxyPaymentId: created.id,
+    status: ProxyPaymentStatus.pending,
+    hourlyRateCents,
+    minutesWorked: report.minutesWorked,
+    amountCents,
+    note: "calculated",
+    actorUserId: input.actorUserId,
+  });
+  await writeAudit(tx, {
+    actorUserId: input.actorUserId,
+    action: "proxy_payment.create",
+    entityType: "proxy_payments",
+    entityId: created.id,
+    after: {
+      workReportId: report.id,
+      hourlyRateCents,
+      minutesWorked: report.minutesWorked,
+      amountCents,
+    },
+  });
+  return created.id;
 }
 
 export const proxyPaymentService = {
@@ -169,11 +291,7 @@ export const proxyPaymentService = {
   list: async (query: ProxyPaymentListQuery) => {
     await requireAdminId();
     const { skip, take, page, limit } = getPaginationQuery(query);
-    const where = {
-      ...(query.proxyWorkerId ? { proxyWorkerId: query.proxyWorkerId } : {}),
-      ...(query.status ? { status: query.status } : {}),
-      ...(query.glovoAccountId ? { shiftAssignment: { glovoAccountId: query.glovoAccountId } } : {}),
-    };
+    const where = buildPaymentWhere(query);
     const [rows, total] = await prisma.$transaction([
       prisma.proxy_payments.findMany({
         where,
@@ -186,6 +304,28 @@ export const proxyPaymentService = {
     ]);
 
     return { data: rows.map(toPayment), meta: { page, limit, total } };
+  },
+
+  summary: async (query: ProxyPaymentListQuery) => {
+    await requireAdminId();
+    const where = buildPaymentWhere(query);
+    const rows = await prisma.proxy_payments.groupBy({
+      by: ["status"],
+      where,
+      _sum: { amountCents: true },
+    });
+
+    const byStatus = new Map(
+      rows.map((row) => [row.status, row._sum.amountCents ?? 0] as const),
+    );
+    const remainingBalanceCents = byStatus.get(ProxyPaymentStatus.pending) ?? 0;
+    const totalPaidCents = byStatus.get(ProxyPaymentStatus.paid) ?? 0;
+
+    return {
+      totalPayableCents: remainingBalanceCents + totalPaidCents,
+      totalPaidCents,
+      remainingBalanceCents,
+    };
   },
 
   outstanding: async () => {
@@ -221,76 +361,17 @@ export const proxyPaymentService = {
     try {
       const createdId = await prisma.$transaction(async (tx) => {
         await setActor(tx, actorUserId);
-        const report = await tx.work_reports.findUnique({
-          where: { id: input.workReportId },
-          include: {
-            shiftAssignment: { include: { shift: { select: { startsAt: true } } } },
-            proxyPayment: { select: { id: true } },
-          },
-        });
-
-        if (!report) {
-          throw new HTTPException(404, { message: "Work report not found" });
-        }
-
-        if (report.status !== WorkReportStatus.accepted) {
-          throw new HTTPException(409, { message: "Only an accepted proxy report can be paid." });
-        }
-
-        if (!report.shiftAssignment.proxyWorkerId || report.shiftAssignment.memberProfileId) {
-          throw new HTTPException(409, { message: "This report is not for a proxy worker." });
-        }
-
-        if (report.proxyPayment) {
-          throw new HTTPException(409, { message: "This work report already has a proxy payment." });
-        }
-
-        const rate = await tx.proxy_worker_rates.findFirst({
-          where: {
-            proxyWorkerId: report.shiftAssignment.proxyWorkerId,
-            effectiveFrom: { lte: report.shiftAssignment.shift.startsAt },
-          },
-          orderBy: { effectiveFrom: "desc" },
-        });
-
-        if (!rate) {
-          throw new HTTPException(409, { message: "No hourly rate applies on the shift date." });
-        }
-
-        const amountCents = proxyPayCents(rate.hourlyRateCents, report.minutesWorked);
-        const created = await tx.proxy_payments.create({
-          data: {
-            proxyWorkerId: report.shiftAssignment.proxyWorkerId,
-            shiftAssignmentId: report.shiftAssignmentId,
-            workReportId: report.id,
-            hourlyRateCents: rate.hourlyRateCents,
-            minutesWorked: report.minutesWorked,
-            amountCents,
-          },
+        const existing = await tx.proxy_payments.findUnique({
+          where: { workReportId: input.workReportId },
           select: { id: true },
         });
-        await writeEvent(tx, {
-          proxyPaymentId: created.id,
-          status: ProxyPaymentStatus.pending,
-          hourlyRateCents: rate.hourlyRateCents,
-          minutesWorked: report.minutesWorked,
-          amountCents,
-          note: "calculated",
+        if (existing) {
+          throw new HTTPException(409, { message: "This work report already has a proxy payment." });
+        }
+        return createProxyPaymentInTx(tx, {
+          workReportId: input.workReportId,
           actorUserId,
         });
-        await writeAudit(tx, {
-          actorUserId,
-          action: "proxy_payment.create",
-          entityType: "proxy_payments",
-          entityId: created.id,
-          after: {
-            workReportId: report.id,
-            hourlyRateCents: rate.hourlyRateCents,
-            minutesWorked: report.minutesWorked,
-            amountCents,
-          },
-        });
-        return created.id;
       });
       const row = await prisma.proxy_payments.findUniqueOrThrow({ where: { id: createdId }, select: paymentSelect });
       return toPayment(row);
@@ -412,6 +493,7 @@ export const proxyPaymentService = {
     const rows = await prisma.proxy_payment_events.findMany({
       where: { proxyPaymentId: id },
       orderBy: { createdAt: "asc" },
+      include: { actor: { select: { name: true } } },
     });
 
     return {
@@ -423,6 +505,7 @@ export const proxyPaymentService = {
         amountCents: row.amountCents,
         note: row.note,
         actorUserId: row.actorUserId,
+        actorName: row.actor?.name ?? null,
         createdAt: row.createdAt.toISOString(),
       })),
     };

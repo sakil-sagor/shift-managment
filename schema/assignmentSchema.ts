@@ -73,20 +73,53 @@ export const decisionBodySchema = object({
   decisionNote: decisionNoteSchema,
 });
 
+const optionalHourlyRateCents = number()
+  .transform((value: unknown, original: unknown) => {
+    if (original === undefined || original === null || original === "") {
+      return undefined;
+    }
+    return value;
+  })
+  .integer("Hourly rate must be whole cents")
+  .positive("Hourly rate must be greater than zero")
+  .optional();
+
 export const assignBodySchema = object({
   memberProfileId: optionalId,
   proxyWorkerId: optionalId,
+  hourlyRateCents: optionalHourlyRateCents,
   decisionNote: decisionNoteSchema,
-}).test("one-assignee", "Choose a member or a proxy worker", (value) => {
-  if (!value) {
-    return false;
-  }
+})
+  .test("one-assignee", "Choose a member or a proxy worker", (value) => {
+    if (!value) {
+      return false;
+    }
 
-  const hasMember =
-    typeof value.memberProfileId === "string" && value.memberProfileId.length > 0;
-  const hasProxy =
-    typeof value.proxyWorkerId === "string" && value.proxyWorkerId.length > 0;
-  return hasMember !== hasProxy;
+    const hasMember =
+      typeof value.memberProfileId === "string" && value.memberProfileId.length > 0;
+    const hasProxy =
+      typeof value.proxyWorkerId === "string" && value.proxyWorkerId.length > 0;
+    return hasMember !== hasProxy;
+  })
+  .test("proxy-rate", "Hourly rate is required for a proxy worker", (value) => {
+    if (!value) {
+      return false;
+    }
+
+    const hasProxy =
+      typeof value.proxyWorkerId === "string" && value.proxyWorkerId.length > 0;
+    if (!hasProxy) {
+      return value.hourlyRateCents === undefined;
+    }
+
+    return typeof value.hourlyRateCents === "number" && value.hourlyRateCents > 0;
+  });
+
+export const setProxyRateSchema = object({
+  hourlyRateCents: number()
+    .integer("Hourly rate must be whole cents")
+    .positive("Hourly rate must be greater than zero")
+    .required("Hourly rate is required"),
 });
 
 export const memberWeekListQuerySchema = object({
@@ -129,6 +162,7 @@ export const weekIdSchema = object({
 export type AssignmentListQuery = InferType<typeof assignmentListQuerySchema>;
 export type DecisionBody = InferType<typeof decisionBodySchema>;
 export type AssignBody = InferType<typeof assignBodySchema>;
+export type SetProxyRateInput = InferType<typeof setProxyRateSchema>;
 export type MemberWeekListQuery = InferType<typeof memberWeekListQuerySchema>;
 export type MemberAssignmentListQuery = InferType<
   typeof memberAssignmentListQuerySchema
@@ -164,6 +198,7 @@ export type AdminAssignment = {
   proxyWorkerId: string | null;
   proxyDisplayName: string | null;
   proxyStatus: ActiveStatus | null;
+  hourlyRateCents: number | null;
   glovoAccountLabel: string;
   startsAt: string;
   endsAt: string;
@@ -186,6 +221,7 @@ export type ApprovedAssignee = {
   proxyWorkerId: string | null;
   proxyDisplayName: string | null;
   proxyStatus: ActiveStatus | null;
+  hourlyRateCents: number | null;
 };
 
 export type AssignmentSummaryShift = {

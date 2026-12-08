@@ -39,6 +39,15 @@ payments.get("/outstanding", requiresAdmin, async (c) => {
   return c.json(await proxyPaymentService.outstanding());
 });
 
+payments.get("/summary", requiresAdmin, async (c) => {
+  const query = (await validateInput({
+    type: "query",
+    schema: proxyPaymentListQuerySchema,
+    data: c.req.query(),
+  })) as ProxyPaymentListQuery;
+  return c.json(await proxyPaymentService.summary(query));
+});
+
 payments.get("/", requiresAdmin, async (c) => {
   const query = (await validateInput({
     type: "query",

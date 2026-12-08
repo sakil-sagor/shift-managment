@@ -42,10 +42,16 @@ export const createProxyRateSchema = object({
   effectiveFrom: dateField,
 });
 
+const optionalDateQuery = optionalQueryString
+  .test("real-date", "Enter a valid date", (value) => value === undefined || isValidDateOnly(value))
+  .optional();
+
 export const proxyPaymentListQuerySchema = paginationQuerySchema.shape({
   proxyWorkerId: optionalQueryString.optional(),
   status: optionalQueryString.oneOf(["pending", "paid", "voided"], "Status is not valid").optional(),
   glovoAccountId: optionalQueryString.optional(),
+  from: optionalDateQuery,
+  to: optionalDateQuery,
 });
 
 export const createProxyPaymentSchema = object({
