@@ -70,3 +70,47 @@ export type UserMatrixResponse = {
     proxyWorkerId: string | null;
   };
 };
+
+export const proxyWorkSummaryQuerySchema = object({
+  from: dateField,
+  to: dateField,
+  page: number().integer().min(1).default(1),
+  limit: number().integer().min(1).max(100).default(20),
+}).test("order", "The start date must be on or before the end date.", (value) => {
+  if (!value?.from || !value?.to) {
+    return true;
+  }
+
+  return value.from <= value.to;
+});
+
+export type ProxyWorkSummaryQuery = InferType<typeof proxyWorkSummaryQuerySchema>;
+
+export type ProxyPaymentDisplayStatus = "paid" | "unpaid";
+
+export type ProxyWorkSummaryRow = {
+  id: string;
+  date: string;
+  hours: number;
+  incomeCents: number | null;
+  completedOrders: number | null;
+  averageOrdersPerHour: number | null;
+  paymentStatus: ProxyPaymentDisplayStatus;
+};
+
+export type ProxyWorkSummaryTotals = {
+  totalIncomeCents: number;
+  totalOrders: number;
+  totalHours: number;
+  averageOrdersPerHour: number | null;
+  paidCount: number;
+  unpaidCount: number;
+  paidIncomeCents: number;
+  unpaidIncomeCents: number;
+};
+
+export type ProxyWorkSummaryResponse = {
+  data: ProxyWorkSummaryRow[];
+  meta: { page: number; limit: number; total: number };
+  totals: ProxyWorkSummaryTotals;
+};

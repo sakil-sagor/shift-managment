@@ -6,11 +6,16 @@ import { Prisma } from "@/prisma/generated/client";
 import { AssignmentStatus } from "@/prisma/generated/enums";
 import type { PaginationQuery } from "@/schema/paginationSchema";
 import type {
+  ProxyWorkSummaryQuery,
+  ProxyWorkSummaryResponse,
+  ProxyWorkSummaryRow,
+  ProxyWorkSummaryTotals,
   UserMatrixQuery,
   UserMatrixResponse,
   UserMatrixRow,
 } from "@/schema/userSchema";
 import { countedHoursFromRange } from "@/lib/work-hours";
+import { ProxyPaymentStatus } from "@/prisma/generated/enums";
 import { HTTPException } from "hono/http-exception";
 
 const userPublicSelect = {
@@ -387,6 +392,155 @@ export const userService = {
       data: rows.map((row) => toMatrixRow(row, tab)),
       meta: { page, limit, total },
       profile,
+    };
+  },
+
+  getProxyWorkSummary: async (
+    query: ProxyWorkSummaryQuery,
+  ): Promise<ProxyWorkSummaryResponse> => {
+    const session = await getSession();
+    if (!session?.user?.id) {
+      throw new HTTPException(401, { message: "Unauthorized" });
+    }
+
+    if (session.user.role !== "proxy_worker") {
+      throw new HTTPException(403, { message: "Forbidden" });
+    }
+
+    const user = await prisma.users.findUnique({
+      where: { id: session.user.id },
+      select: {
+        proxyWorkerLink: { select: { id: true } },
+      },
+    });
+
+    const proxyWorkerId = user?.proxyWorkerLink?.id ?? null;
+    const { skip, take, page, limit } = getPaginationQuery(query);
+
+    const emptyTotals: ProxyWorkSummaryTotals = {
+      totalIncomeCents: 0,
+      totalOrders: 0,
+      totalHours: 0,
+      averageOrdersPerHour: null,
+      paidCount: 0,
+      unpaidCount: 0,
+      paidIncomeCents: 0,
+      unpaidIncomeCents: 0,
+    };
+
+    if (!proxyWorkerId) {
+      return {
+        data: [],
+        meta: { page, limit, total: 0 },
+        totals: emptyTotals,
+      };
+    }
+
+    const range = matrixRangeBounds(query.from, query.to);
+    const now = new Date();
+
+    const where: Prisma.shift_assignmentsWhereInput = {
+      proxyWorkerId,
+      status: AssignmentStatus.approved,
+      endsAt: { lte: now },
+      startsAt: { gte: range.gte, lt: range.lt },
+    };
+
+    const summarySelect = {
+      id: true,
+      startsAt: true,
+      endsAt: true,
+      workReport: {
+        select: {
+          minutesWorked: true,
+          completedOrders: true,
+        },
+      },
+      proxyPayment: {
+        select: {
+          amountCents: true,
+          status: true,
+        },
+      },
+    } satisfies Prisma.shift_assignmentsSelect;
+
+    const [rows, total, allForTotals] = await prisma.$transaction([
+      prisma.shift_assignments.findMany({
+        where,
+        select: summarySelect,
+        orderBy: [{ startsAt: "desc" }, { id: "desc" }],
+        skip,
+        take,
+      }),
+      prisma.shift_assignments.count({ where }),
+      prisma.shift_assignments.findMany({
+        where,
+        select: summarySelect,
+        orderBy: [{ startsAt: "desc" }, { id: "desc" }],
+      }),
+    ]);
+
+    const toSummaryRow = (
+      row: (typeof rows)[number],
+    ): ProxyWorkSummaryRow => {
+      const start = formatMadrid(row.startsAt);
+      const report = row.workReport;
+      const hours = report
+        ? report.minutesWorked / 60
+        : countedHoursFromRange(row.startsAt, row.endsAt);
+      const completedOrders = report?.completedOrders ?? null;
+      const averageOrdersPerHour =
+        completedOrders === null || hours <= 0
+          ? null
+          : completedOrders / hours;
+      const paymentStatus =
+        row.proxyPayment?.status === ProxyPaymentStatus.paid
+          ? ("paid" as const)
+          : ("unpaid" as const);
+
+      return {
+        id: row.id,
+        date: start.date,
+        hours,
+        incomeCents: row.proxyPayment?.amountCents ?? null,
+        completedOrders,
+        averageOrdersPerHour,
+        paymentStatus,
+      };
+    };
+
+    const totals = allForTotals.reduce<ProxyWorkSummaryTotals>(
+      (acc, row) => {
+        const summary = toSummaryRow(row);
+        const income = summary.incomeCents ?? 0;
+        const orders = summary.completedOrders ?? 0;
+
+        acc.totalIncomeCents += income;
+        acc.totalOrders += orders;
+        acc.totalHours += summary.hours;
+
+        if (summary.paymentStatus === "paid") {
+          acc.paidCount += 1;
+          acc.paidIncomeCents += income;
+        } else {
+          acc.unpaidCount += 1;
+          acc.unpaidIncomeCents += income;
+        }
+
+        return acc;
+      },
+      { ...emptyTotals },
+    );
+
+    totals.averageOrdersPerHour =
+      totals.totalHours <= 0
+        ? null
+        : totals.totalOrders / totals.totalHours;
+
+    return {
+      data: rows.map(toSummaryRow),
+      meta: { page, limit, total },
+      totals,
     };
   },
 

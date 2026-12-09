@@ -1,6 +1,8 @@
 import { paginationQuerySchema } from "@/schema/paginationSchema";
 import {
+  proxyWorkSummaryQuerySchema,
   userMatrixQuerySchema,
+  type ProxyWorkSummaryQuery,
   type UserMatrixQuery,
 } from "@/schema/userSchema";
 import { requiresAdmin, requiresAuth } from "@api/lib/authHandler";
@@ -64,6 +66,22 @@ app.get("/me", requiresAuth, async (c) => {
 app.put("/me", requiresAuth, async (c) => {
   const body = await c.req.json();
   const result = await userService.updateCurrentUser(body);
+  return c.json(result);
+});
+
+/*
+  @route    GET: /users/me/work-summary
+  @access   private (proxy_worker)
+  @desc     Proxy worker self work/earnings summary for a date range
+*/
+app.get("/me/work-summary", requiresAuth, async (c) => {
+  const validatedQuery = (await validateInput({
+    type: "query",
+    schema: proxyWorkSummaryQuerySchema,
+    data: c.req.query(),
+  })) as ProxyWorkSummaryQuery;
+
+  const result = await userService.getProxyWorkSummary(validatedQuery);
   return c.json(result);
 });
 

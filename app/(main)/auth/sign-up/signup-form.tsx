@@ -58,7 +58,7 @@ const SignupForm = () => {
         },
         onSuccess: () => {
           toast.success("Registration successful");
-          router.push("/profile");
+          router.push("/auth/continue");
           router.refresh();
         },
         onError: (ctx) => {
@@ -155,7 +155,12 @@ const SignupForm = () => {
                 variant="secondary"
                 className="w-full"
                 disabled={pendingAuth}
-                onClick={() => signIn.social({ provider: "google" })}
+                onClick={() =>
+                  signIn.social({
+                    provider: "google",
+                    callbackURL: "/auth/continue",
+                  })
+                }
               >
                 <FaGoogle />
                 <span>Google</span>
