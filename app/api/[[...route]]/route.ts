@@ -19,6 +19,7 @@ import fundModule from "../features/funds/fundModule";
 import proxyPaymentModule, { proxyRateModule } from "../features/proxy-payments/proxyPaymentModule";
 import auditLogModule from "../features/audit-logs/auditLogModule";
 import dashboardModule from "../features/dashboard/dashboardModule";
+import statementModule from "../features/statements/statementModule";
 import signUploadModule from "../features/sign-upload/signUploadModule";
 import userModule from "../features/users/userModule";
 import peopleModule from "../features/people/peopleModule";
@@ -53,6 +54,7 @@ app.route("/proxy-payments", proxyPaymentModule);
 app.route("/proxy-worker-rates", proxyRateModule);
 app.route("/audit-logs", auditLogModule);
 app.route("/dashboard", dashboardModule);
+app.route("/statements", statementModule);
 
 app.route("/sign-upload", signUploadModule);
 

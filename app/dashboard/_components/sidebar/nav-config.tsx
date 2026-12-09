@@ -2,6 +2,7 @@ import {
   Bike,
   CalendarDays,
   ClipboardList,
+  FileText,
   HardHat,
   Home,
   Landmark,
@@ -50,6 +51,11 @@ export const adminNavItems: DashboardNavItem[] = [
     title: "Work reports",
     icon: <ClipboardList className="icon" />,
     url: "/dashboard/work-reports",
+  },
+  {
+    title: "Statement",
+    icon: <FileText className="icon" />,
+    url: "/dashboard/statement",
   },
   {
     title: "Funds",
