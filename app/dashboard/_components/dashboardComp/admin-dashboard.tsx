@@ -6,7 +6,7 @@ import { Button, buttonVariants } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { useDashboard } from "@/hooks/useDashboard";
 import { formatMadrid } from "@/lib/madrid-time";
-import type { AdminDashboard as AdminDashboardData, FundBalance } from "@/schema/dashboardSchema";
+import type { AdminDashboard as AdminDashboardData } from "@/schema/dashboardSchema";
 import type { PerformanceSummary } from "@/schema/workReportSchema";
 import Link from "next/link";
 import { useState, type ReactNode } from "react";
@@ -38,20 +38,6 @@ function Stat({
       {hint ? <p className="mt-1 text-xs text-muted-foreground">{hint}</p> : null}
     </div>
   );
-}
-
-function FundStat({ label, fund }: { label: string; fund: FundBalance }) {
-  if (!fund.available || fund.cachedBalanceCents === null) {
-    return (
-      <Stat
-        label={label}
-        value="Unavailable"
-        hint="The Phase 8 fund migration is not applied."
-      />
-    );
-  }
-
-  return <Stat label={label} value={euros(fund.cachedBalanceCents)} hint="Current ledger balance" />;
 }
 
 function PerformanceStats({ summary }: { summary: PerformanceSummary }) {
@@ -140,8 +126,8 @@ export function AdminDashboard() {
           }}
         />
         <p className="text-sm text-muted-foreground">
-          Fund and proxy figures are current balances. Shifts, reports, accepted performance,
-          posted snapshots, and activity use the selected dates.
+          Proxy figures are current balances. Shifts, reports, accepted performance, and activity
+          use the selected dates.
         </p>
       </div>
 
@@ -247,15 +233,11 @@ function AdminSections({ data }: { data: AdminDashboardData }) {
 
       <Section
         title="Financial overview"
-        description="Fund balances and proxy payments."
-        href="/dashboard/funds"
-        linkLabel="Funds"
+        description="Proxy payments awaiting payout."
+        href="/dashboard/proxy-payments"
+        linkLabel="Proxy payments"
       >
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
-          <FundStat label="Reserve fund" fund={finance.reserve} />
-          <FundStat label="Maintenance fund" fund={finance.maintenance} />
-          <FundStat label="Rental fund" fund={finance.rental} />
-          <FundStat label="Remaining fund" fund={finance.remaining} />
           <Stat
             label="Outstanding proxy payments"
             value={`${finance.outstandingProxyPayments.count} · ${euros(finance.outstandingProxyPayments.amountCents)}`}

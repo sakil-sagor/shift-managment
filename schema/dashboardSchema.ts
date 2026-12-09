@@ -28,11 +28,6 @@ export type DashboardRange = {
   timeZone: "Europe/Madrid";
 };
 
-export type FundBalance = {
-  available: boolean;
-  cachedBalanceCents: number | null;
-};
-
 export type ProxyPaymentTotals = {
   count: number;
   amountCents: number;
@@ -97,10 +92,6 @@ export type AdminDashboard = {
     awaitingReview: ReviewQueueRow[];
   };
   finance: {
-    reserve: FundBalance;
-    maintenance: FundBalance;
-    rental: FundBalance;
-    remaining: FundBalance;
     outstandingProxyPayments: ProxyPaymentTotals;
   };
   activity: DashboardActivity[];

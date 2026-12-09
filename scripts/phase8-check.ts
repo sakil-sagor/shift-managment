@@ -79,13 +79,12 @@ async function main() {
     select: { id: true },
   });
 
-  const remaining = await prisma.fund_accounts.create({
-    data: { glovoAccountId: accountA.id, kind: "remaining", cachedBalanceCents: 0 },
-    select: { id: true },
-  });
-
-  const funds = await request("/api/funds", { cookie: adminCookie });
+  const funds = await request("/api/funds?page=1&limit=10", { cookie: adminCookie });
   assert(funds.status === 200, `funds list ${funds.status} ${messageOf(funds.body)}`);
+  assert(
+    Array.isArray(asRecord(funds.body, "funds").data),
+    "funds list did not return data",
+  );
 
   const proxyWeek = await request("/api/schedules", {
     method: "POST",
@@ -163,25 +162,6 @@ async function main() {
     cookie: adminCookie,
   });
   assert(accepted.status === 200, `accept ${proxyReportId} ${accepted.status} ${messageOf(accepted.body)}`);
-
-  const ledgerSeed = await prisma.ledger_entries.create({
-    data: {
-      fundAccountId: remaining.id,
-      amountCents: 2500,
-      entryType: "remaining_allocation",
-      workReportId: proxyReportId,
-      idempotencyKey: `phase8-remaining-alloc-${stamp}`,
-      memo: "phase8 remaining allocation",
-    },
-    select: { id: true },
-  });
-  let appendOnly = false;
-  try {
-    await prisma.ledger_entries.update({ where: { id: ledgerSeed.id }, data: { memo: "changed" } });
-  } catch (error) {
-    appendOnly = error instanceof Error && error.message.toLowerCase().includes("append-only");
-  }
-  assert(appendOnly, "ledger update was allowed");
 
   const payment = await request("/api/proxy-payments", {
     method: "POST",

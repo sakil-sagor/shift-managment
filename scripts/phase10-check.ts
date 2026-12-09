@@ -111,20 +111,11 @@ async function main() {
   const adminBody = asRecord(adminDash.body, "admin dashboard");
   assert(!containsSecret(adminBody), "admin dashboard contained a secret field");
   const finance = asRecord(adminBody.finance, "finance");
-  const rental = asRecord(finance.rental, "rental");
-  const remaining = asRecord(finance.remaining, "remaining");
-  const enums = await prisma.$queryRaw<Array<{ enumlabel: string }>>`
-    SELECT e.enumlabel
-    FROM pg_enum e
-    JOIN pg_type t ON t.oid = e.enumtypid
-    WHERE t.typname = 'FundKind'
-  `;
-  const labels = new Set(enums.map((row) => row.enumlabel));
-  assert(rental.available === labels.has("rental"), "rental availability did not match FundKind");
-  assert(remaining.available === labels.has("remaining"), "remaining availability did not match FundKind");
-  if (!labels.has("rental")) {
-    assert(rental.cachedBalanceCents === null, "unavailable rental balance was not null");
-  }
+  const outstanding = asRecord(finance.outstandingProxyPayments, "outstandingProxyPayments");
+  assert(typeof outstanding.count === "number", "outstanding proxy count missing");
+  assert(typeof outstanding.amountCents === "number", "outstanding proxy amount missing");
+  assert(!("rental" in finance), "legacy rental fund field still present");
+  assert(!("remaining" in finance), "legacy remaining fund field still present");
   const operations = asRecord(adminBody.operations, "operations");
   assert(typeof operations.scheduledShifts === "number", "scheduled shifts missing");
   assert(typeof operations.inProgressShifts === "number", "in progress shifts missing");

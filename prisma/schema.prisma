@@ -48,26 +48,6 @@ enum WorkReportStatus {
   rejected
 }
 
-enum FundKind {
-  rental
-  reserve
-  maintenance
-  remaining
-}
-
-enum LedgerEntryType {
-  rental_allocation
-  reserve_allocation
-  maintenance_allocation
-  remaining_allocation
-  remaining_distribution_debit
-  rental_allocation_reversal
-  reserve_allocation_reversal
-  maintenance_allocation_reversal
-  remaining_allocation_reversal
-  remaining_distribution_reversal
-}
-
 enum ProxyPaymentStatus {
   pending
   paid
@@ -157,7 +137,6 @@ model glovo_accounts {
   updatedAt            DateTime            @updatedAt @db.Timestamptz(3)
   shifts               shifts[]
   shiftAssignments     shift_assignments[]
-  fundAccounts         fund_accounts[]
 
   @@index([status])
 }
@@ -171,7 +150,8 @@ model member_profiles {
   notes                   String?
   createdAt               DateTime                             @default(now()) @db.Timestamptz(3)
   updatedAt               DateTime                             @updatedAt @db.Timestamptz(3)
-  shiftAssignments shift_assignments[]
+  shiftAssignments  shift_assignments[]
+  memberFundEntries member_fund_entries[]
 
   @@index([status])
 }
@@ -298,7 +278,6 @@ model work_reports {
   createdAt            DateTime                @default(now()) @db.Timestamptz(3)
   updatedAt            DateTime                @updatedAt @db.Timestamptz(3)
   revisions            work_report_revisions[]
-  ledgerEntries        ledger_entries[]
   proxyPayment         proxy_payments?
 
   @@index([status, submittedAt])
@@ -330,38 +309,17 @@ model work_report_revisions {
   @@index([editedByUserId])
 }
 
-model fund_accounts {
-  id                 String           @id @default(ulid())
-  glovoAccountId     String
-  glovoAccount       glovo_accounts   @relation(fields: [glovoAccountId], references: [id], onDelete: Restrict)
-  kind               FundKind
-  cachedBalanceCents Int              @default(0)
-  createdAt          DateTime         @default(now()) @db.Timestamptz(3)
-  updatedAt          DateTime         @updatedAt @db.Timestamptz(3)
-  ledgerEntries      ledger_entries[]
-
-  @@unique([glovoAccountId, kind])
-}
-
-model ledger_entries {
+model member_fund_entries {
   id              String          @id @default(ulid())
-  fundAccountId   String
-  fundAccount     fund_accounts   @relation(fields: [fundAccountId], references: [id], onDelete: Restrict)
+  memberProfileId String
+  memberProfile   member_profiles @relation(fields: [memberProfileId], references: [id], onDelete: Restrict)
   amountCents     Int
-  entryType       LedgerEntryType
-  workReportId    String?
-  workReport      work_reports?   @relation(fields: [workReportId], references: [id], onDelete: Restrict)
-  reversesEntryId String?         @unique
-  reversedEntry   ledger_entries? @relation("LedgerReversal", fields: [reversesEntryId], references: [id], onDelete: Restrict)
-  reversals       ledger_entries[] @relation("LedgerReversal")
-  idempotencyKey  String          @unique
-  memo            String?
-  postedAt        DateTime        @default(now()) @db.Timestamptz(3)
+  month           String
   createdAt       DateTime        @default(now()) @db.Timestamptz(3)
+  updatedAt       DateTime        @updatedAt @db.Timestamptz(3)
 
-  @@index([fundAccountId, postedAt])
-  @@index([workReportId])
-  @@index([entryType, postedAt])
+  @@index([month])
+  @@index([memberProfileId, month])
 }
 
 model proxy_payments {
