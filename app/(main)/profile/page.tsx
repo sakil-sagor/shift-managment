@@ -1,18 +1,28 @@
-import { getSession, type auth } from "@/lib/auth";
+import { PendingRoleConfirmation } from "../_components/user-profile/PendingRoleConfirmation";
+import { ProxyWorkSummary } from "../_components/user-profile/ProxyWorkSummary";
 import { AuthRequired } from "../_components/user-profile/AuthRequired";
-import ProfileSection from "../_components/user-profile/ProfileSection";
-type Session = typeof auth.$Infer.Session;
+import { getSession } from "@/lib/auth";
+import { homePathForRole } from "@/lib/post-auth-path";
+import { redirect } from "next/navigation";
+
 const ProfilePage = async () => {
   const session = await getSession();
+
   if (!session) {
     return <AuthRequired />;
   }
 
-  return (
-    <div>
-      <ProfileSection />
-    </div>
-  );
+  const role = session.user.role;
+
+  if (role === "admin" || role === "member") {
+    redirect(homePathForRole(role));
+  }
+
+  if (role === "proxy_worker") {
+    return <ProxyWorkSummary />;
+  }
+
+  return <PendingRoleConfirmation />;
 };
 
 export default ProfilePage;

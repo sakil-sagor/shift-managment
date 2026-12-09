@@ -96,6 +96,32 @@ export const createWorkReportSchema = object({
 
 export const updateWorkReportSchema = object(measureFields).test(sameDayTest);
 
+/** Member create/update body — times and minutes are derived on the server. */
+const memberMeasureFields = {
+  completedOrders: number()
+    .integer("Completed orders must be a whole number")
+    .min(0, "Completed orders cannot be negative")
+    .required("Completed orders are required"),
+  cancelledOrders: number()
+    .integer("Cancelled orders must be a whole number")
+    .min(0, "Cancelled orders cannot be negative")
+    .required("Cancelled orders are required"),
+  grossEarningsCents: optionalCents,
+  notes: notesSchema,
+};
+
+export const createMemberWorkReportSchema = object({
+  shiftAssignmentId: string()
+    .trim()
+    .min(1, "Assignment is required")
+    .required("Assignment is required"),
+  ...memberMeasureFields,
+});
+
+export const updateMemberWorkReportSchema = object(memberMeasureFields);
+
+export const memberWorkReportFormSchema = updateMemberWorkReportSchema;
+
 export const rejectWorkReportSchema = object({
   reviewNote: string()
     .trim()
@@ -153,12 +179,21 @@ export const workReportFormSchema = updateWorkReportSchema;
 
 export type CreateWorkReportInput = InferType<typeof createWorkReportSchema>;
 export type UpdateWorkReportInput = InferType<typeof updateWorkReportSchema>;
+export type CreateMemberWorkReportInput = InferType<
+  typeof createMemberWorkReportSchema
+>;
+export type UpdateMemberWorkReportInput = InferType<
+  typeof updateMemberWorkReportSchema
+>;
 export type RejectWorkReportInput = InferType<typeof rejectWorkReportSchema>;
 export type MemberReportListQuery = InferType<typeof memberReportListQuerySchema>;
 export type AdminReportListQuery = InferType<typeof adminReportListQuerySchema>;
 export type MemberPerformanceQuery = InferType<typeof memberPerformanceQuerySchema>;
 export type PerformanceQuery = InferType<typeof performanceQuerySchema>;
 export type WorkReportFormValues = InferType<typeof workReportFormSchema>;
+export type MemberWorkReportFormValues = InferType<
+  typeof memberWorkReportFormSchema
+>;
 
 export type WorkReportStatusName = "draft" | "submitted" | "accepted" | "rejected";
 
@@ -204,6 +239,7 @@ export type EligibleAssignment = {
   date: string;
   startTime: string;
   endTime: string;
+  countedHours: number;
   glovoAccountLabel: string;
   reportId: string | null;
   reportStatus: WorkReportStatusName | null;

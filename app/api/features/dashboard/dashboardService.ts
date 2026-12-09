@@ -1,6 +1,5 @@
 import { auditLogService } from "@/app/api/features/audit-logs/auditLogService";
 import { requireAdminId, requireMemberProfileId } from "@/app/api/features/finance/access";
-import { fundService } from "@/app/api/features/funds/fundService";
 import { proxyPaymentService } from "@/app/api/features/proxy-payments/proxyPaymentService";
 import { workReportService } from "@/app/api/features/work-reports/workReportService";
 import { addCalendarDays, formatMadrid, madridLocalToUtc } from "@/lib/madrid-time";
@@ -17,7 +16,6 @@ import type {
   AdminDashboard,
   DashboardRangeQuery,
   DashboardShiftCard,
-  FundBalance,
   MemberActivityRow,
   MemberDashboard,
 } from "@/schema/dashboardSchema";
@@ -56,21 +54,6 @@ function rangeLabel(query: DashboardRangeQuery) {
   };
 }
 
-function fundBalance(available: boolean, amount: number): FundBalance {
-  if (!available) {
-    return { available: false, cachedBalanceCents: null };
-  }
-
-  return { available: true, cachedBalanceCents: amount };
-}
-
-function sumKind(
-  rows: Array<{ kind: string; cachedBalanceCents: number }>,
-  kind: string,
-): number {
-  return rows.reduce((sum, row) => (row.kind === kind ? sum + row.cachedBalanceCents : sum), 0);
-}
-
 function toShiftCard(row: ShiftCardRow): DashboardShiftCard {
   const start = formatMadrid(row.startsAt);
   const end = formatMadrid(row.endsAt);
@@ -84,21 +67,6 @@ function toShiftCard(row: ShiftCardRow): DashboardShiftCard {
     endTime: end.time,
     glovoAccountLabel: row.glovoAccount.label,
     status: row.status === AssignmentStatus.approved ? "approved" : "requested",
-  };
-}
-
-async function fundKindsAvailable(): Promise<{ rental: boolean; remaining: boolean }> {
-  const rows = await prisma.$queryRaw<Array<{ enumlabel: string }>>`
-    SELECT e.enumlabel
-    FROM pg_enum e
-    JOIN pg_type t ON t.oid = e.enumtypid
-    WHERE t.typname = 'FundKind'
-  `;
-  const labels = new Set(rows.map((row) => row.enumlabel));
-
-  return {
-    rental: labels.has("rental"),
-    remaining: labels.has("remaining"),
   };
 }
 
@@ -156,8 +124,6 @@ export const dashboardService = {
       acceptedReports,
       performance,
       activityRows,
-      funds,
-      kinds,
       outstanding,
       audit,
     ] = await Promise.all([
@@ -189,8 +155,6 @@ export const dashboardService = {
       }),
       workReportService.performance({ from: query.from, to: query.to }),
       memberActivity(range),
-      fundService.list({}),
-      fundKindsAvailable(),
       proxyPaymentService.outstanding(),
       auditLogService.list({
         page: 1,
@@ -228,10 +192,6 @@ export const dashboardService = {
         })),
       },
       finance: {
-        reserve: fundBalance(true, sumKind(funds.data, "reserve")),
-        maintenance: fundBalance(true, sumKind(funds.data, "maintenance")),
-        rental: fundBalance(kinds.rental, sumKind(funds.data, "rental")),
-        remaining: fundBalance(kinds.remaining, sumKind(funds.data, "remaining")),
         outstandingProxyPayments: {
           count: outstanding.count,
           amountCents: outstanding.amountCents,

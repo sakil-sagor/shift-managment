@@ -1,19 +1,14 @@
-import CarPlan from "../_components/home-page/CarPlan";
-import FaqSection from "../_components/home-page/faqSection";
-import HeroSection from "../_components/home-page/HeroSection";
-import ServiceSection from "../_components/home-page/ServiceSection";
-import Testimonial from "../_components/home-page/Testimonial";
+import AuthLayout from "../auth/layout"
+import SignInForm from "../auth/sign-in/signin-form"
 
-const LandingPage = () => {
+const HomePage = () => {
   return (
-    <div className=" ">
-      <HeroSection />
-      <ServiceSection />
-      <Testimonial />
-      <CarPlan />
-      <FaqSection />
+    <div>
+        <AuthLayout>
+            <SignInForm />
+        </AuthLayout>
     </div>
-  );
-};
+  )
+}
 
-export default LandingPage;
+export default HomePage

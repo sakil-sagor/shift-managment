@@ -15,12 +15,14 @@ import memberShiftModule from "../features/member-shifts/memberShiftModule";
 import proxyWorkerModule from "../features/proxy-workers/proxyWorkerModule";
 import scheduleModule from "../features/schedules/scheduleModule";
 import workReportModule from "../features/work-reports/workReportModule";
-import fundModule, { ledgerModule } from "../features/funds/fundModule";
+import fundModule from "../features/funds/fundModule";
 import proxyPaymentModule, { proxyRateModule } from "../features/proxy-payments/proxyPaymentModule";
 import auditLogModule from "../features/audit-logs/auditLogModule";
 import dashboardModule from "../features/dashboard/dashboardModule";
+import statementModule from "../features/statements/statementModule";
 import signUploadModule from "../features/sign-upload/signUploadModule";
 import userModule from "../features/users/userModule";
+import peopleModule from "../features/people/peopleModule";
 
 // Hono init
 const app = new Hono().basePath("/api");
@@ -37,6 +39,7 @@ app.use(cors());
 // Routes
 app.route("/auth", authModule);
 app.route("/users", userModule);
+app.route("/people", peopleModule);
 app.route("/glovo-accounts", glovoAccountModule);
 app.route("/members", memberModule);
 app.route("/schedules", scheduleModule);
@@ -47,11 +50,11 @@ app.route("/member-shifts", memberShiftModule);
 app.route("/proxy-workers", proxyWorkerModule);
 app.route("/work-reports", workReportModule);
 app.route("/funds", fundModule);
-app.route("/ledger", ledgerModule);
 app.route("/proxy-payments", proxyPaymentModule);
 app.route("/proxy-worker-rates", proxyRateModule);
 app.route("/audit-logs", auditLogModule);
 app.route("/dashboard", dashboardModule);
+app.route("/statements", statementModule);
 
 app.route("/sign-upload", signUploadModule);
 

@@ -11,4 +11,5 @@ export const memberShiftService = {
     assignmentService.listOwnAssignments(query),
   request: (shiftId: string) => assignmentService.requestShift(shiftId),
   cancel: (id: string) => assignmentService.cancelOwnRequest(id),
+  revealGlovoPass: (id: string) => assignmentService.revealGlovoPass(id),
 };

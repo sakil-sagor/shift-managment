@@ -16,8 +16,10 @@ export async function middleware(request: NextRequest) {
     return NextResponse.redirect(new URL("/auth/sign-in", request.url));
   }
 
-  if (isAuthRoute && session) {
-    return NextResponse.redirect(new URL("/dashboard", request.url));
+  const isAuthContinue = pathname === "/auth/continue";
+
+  if (isAuthRoute && session && !isAuthContinue) {
+    return NextResponse.redirect(new URL("/auth/continue", request.url));
   }
   return NextResponse.next();
 }

@@ -47,7 +47,15 @@ export const auth = betterAuth({
     autoSignInAfterVerification: true,
     expiresIn: 3600, // 1 hour,
   },
-  plugins: [admin()],
+  // Keep admin() without custom `roles` / access-control maps so default
+  // admin permissions stay intact. Application roles beyond "user" | "admin"
+  // (member, proxy_worker) are stored on users.role and changed via
+  // PATCH /api/people/:userId/role — not Better Auth admin.setRole.
+  plugins: [
+    admin({
+      defaultRole: "user",
+    }),
+  ],
 });
 
 // Get the current user session from request headers

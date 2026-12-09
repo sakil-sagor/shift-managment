@@ -6,7 +6,7 @@ async function main(total: number) {
     // Create admin
     const users = [
       {
-        name: "Bulletproof Fitness",
+        name: "Admin",
         email: "admin@gmail.com",
         emailVerified: true,
         role: "admin",

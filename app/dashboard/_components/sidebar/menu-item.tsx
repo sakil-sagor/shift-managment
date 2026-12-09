@@ -7,11 +7,36 @@ type MenuItemProps = {
   icon: React.ReactNode;
   title: string;
   url: string;
+  matchPrefix?: boolean;
 };
 
-const MenuItem = ({ icon, title, url }: MenuItemProps) => {
+function isActivePath(
+  pathName: string,
+  url: string,
+  matchPrefix?: boolean,
+): boolean {
+  if (pathName === url) {
+    return true;
+  }
+
+  if (!matchPrefix || url === "/") {
+    return false;
+  }
+
+  // Highlight My Schedule for week detail routes under /member/weeks
+  if (url === "/member/my-schedule") {
+    return (
+      pathName.startsWith("/member/my-schedule") ||
+      pathName.startsWith("/member/weeks")
+    );
+  }
+
+  return pathName.startsWith(`${url}/`);
+}
+
+const MenuItem = ({ icon, title, url, matchPrefix }: MenuItemProps) => {
   const pathName = usePathname();
-  const active = pathName === url;
+  const active = isActivePath(pathName, url, matchPrefix);
 
   return (
     <Link

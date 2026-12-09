@@ -24,14 +24,6 @@ export const financeIdSchema = object({
   id: idField,
 });
 
-export const fundListQuerySchema = object({
-  glovoAccountId: optionalQueryString.optional(),
-});
-
-export const ledgerListQuerySchema = paginationQuerySchema.shape({
-  glovoAccountId: optionalQueryString.optional(),
-});
-
 export const proxyRateListQuerySchema = paginationQuerySchema.shape({
   proxyWorkerId: optionalQueryString.optional(),
 });
@@ -58,8 +50,6 @@ export const createProxyPaymentSchema = object({
   workReportId: idField,
 });
 
-export type FundListQuery = InferType<typeof fundListQuerySchema>;
-export type LedgerListQuery = InferType<typeof ledgerListQuerySchema>;
 export type ProxyRateListQuery = InferType<typeof proxyRateListQuerySchema>;
 export type CreateProxyRateInput = InferType<typeof createProxyRateSchema>;
 export type ProxyPaymentListQuery = InferType<typeof proxyPaymentListQuerySchema>;

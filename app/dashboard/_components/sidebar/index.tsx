@@ -2,6 +2,7 @@
 
 import { useSidebar } from "@/providers/sidebar-provider";
 import SidebarMenu from "./menu";
+import type { DashboardNavItem } from "./nav-config";
 import { cn } from "@/lib/utils";
 import {
   Drawer,
@@ -16,7 +17,11 @@ import { X } from "lucide-react";
 import { useEffect } from "react";
 import { usePathname } from "next/navigation";
 
-const Sidebar = () => {
+type SidebarProps = {
+  navItems: DashboardNavItem[];
+};
+
+const Sidebar = ({ navItems }: SidebarProps) => {
   const { state, isMobile, openMobile, setOpenMobile } = useSidebar();
   const pathName = usePathname();
 
@@ -48,7 +53,7 @@ const Sidebar = () => {
               <X />
             </DrawerClose>
           </DrawerHeader>
-          <SidebarMenu />
+          <SidebarMenu items={navItems} />
         </DrawerContent>
       </Drawer>
     );
@@ -63,7 +68,7 @@ const Sidebar = () => {
         },
       )}
     >
-      <SidebarMenu />
+      <SidebarMenu items={navItems} />
     </aside>
   );
 };

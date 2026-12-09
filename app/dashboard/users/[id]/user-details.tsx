@@ -19,6 +19,8 @@ import {
 } from "lucide-react";
 import { useQuery } from "@tanstack/react-query";
 
+import { UserMatrix } from "./user-matrix";
+
 // UserDetails component
 const UserDetails = ({ id }: { id: string }) => {
   const router = useRouter();
@@ -79,7 +81,13 @@ const UserDetails = ({ id }: { id: string }) => {
               <div className="flex items-center gap-2 py-3">
                 <div className="flex items-center gap-1.5 rounded-full bg-muted py-1.5 pr-2.5 pl-2 text-muted-foreground">
                   <ShieldUser className="size-6 stroke-[1.5]" />
-                  <span className="capitalize">{data?.role}</span>
+                  <span className="capitalize">
+                    {data?.role === "proxy_worker"
+                      ? "Proxy Worker"
+                      : data?.role === "user"
+                        ? "Normal User"
+                        : (data?.role ?? "user")}
+                  </span>
                 </div>
                 {data?.banned ? (
                   <div className="flex items-center gap-1.5 rounded-full bg-destructive/70 py-1.5 pr-2.5 pl-2 text-white">
@@ -97,6 +105,8 @@ const UserDetails = ({ id }: { id: string }) => {
           </div>
         )}
       </div>
+
+      <UserMatrix id={id} />
 
       <div className="mt-5 rounded-lg border bg-white p-5">
         <div className="flex items-center justify-between">

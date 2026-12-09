@@ -1,4 +1,10 @@
 import { paginationQuerySchema } from "@/schema/paginationSchema";
+import {
+  proxyWorkSummaryQuerySchema,
+  userMatrixQuerySchema,
+  type ProxyWorkSummaryQuery,
+  type UserMatrixQuery,
+} from "@/schema/userSchema";
 import { requiresAdmin, requiresAuth } from "@api/lib/authHandler";
 import { validateInput } from "@api/lib/validateInput";
 import { Hono } from "hono";
@@ -64,6 +70,22 @@ app.put("/me", requiresAuth, async (c) => {
 });
 
 /*
+  @route    GET: /users/me/work-summary
+  @access   private (proxy_worker)
+  @desc     Proxy worker self work/earnings summary for a date range
+*/
+app.get("/me/work-summary", requiresAuth, async (c) => {
+  const validatedQuery = (await validateInput({
+    type: "query",
+    schema: proxyWorkSummaryQuerySchema,
+    data: c.req.query(),
+  })) as ProxyWorkSummaryQuery;
+
+  const result = await userService.getProxyWorkSummary(validatedQuery);
+  return c.json(result);
+});
+
+/*
   @route    GET: /users/leaderboard
   @access   private
   @desc     Get leaderboard data
@@ -78,6 +100,33 @@ app.put("/me", requiresAuth, async (c) => {
 //   const result = await userService.getLeaderboard(validatedQuery);
 //   return c.json(result);
 // });
+
+/*
+  @route    GET: /users/:id/matrix
+  @access   private (admin)
+  @desc     Per-user completed/upcoming shift matrix
+*/
+app.get("/:id/matrix", requiresAdmin, async (c) => {
+  const validatedParam = await validateInput({
+    type: "param",
+    schema: object({
+      id: string().required(),
+    }),
+    data: c.req.param(),
+  });
+
+  const validatedQuery = (await validateInput({
+    type: "query",
+    schema: userMatrixQuerySchema,
+    data: c.req.query(),
+  })) as UserMatrixQuery;
+
+  const result = await userService.getUserMatrix(
+    validatedParam.id,
+    validatedQuery,
+  );
+  return c.json(result);
+});
 
 /*
   @route    GET: /users/:id
