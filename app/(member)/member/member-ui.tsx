@@ -6,7 +6,11 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import type { PaginatedData } from "@/lib/dataTypes";
-import { formatCalendarDate } from "@/lib/madrid-time";
+import { formatCalendarDate, formatWeekdayDate } from "@/lib/madrid-time";
+import {
+  countedHoursFromRange,
+  formatCountedHours,
+} from "@/lib/work-hours";
 import type {
   MemberWeekDetail,
   MemberWeekSummary,
@@ -261,7 +265,7 @@ export function MemberWeek({ id }: { id: string }) {
               >
                 <div className="flex min-w-0 items-center justify-between gap-2">
                   <p className="min-w-0 truncate text-sm font-medium">
-                    {shift.date}
+                    {formatWeekdayDate(shift.date)}
                   </p>
                   <AvailabilityBadge availability={shift.availability} />
                 </div>
@@ -271,7 +275,17 @@ export function MemberWeek({ id }: { id: string }) {
                     shift.endTime,
                     shift.date,
                     shift.endDate,
-                  )}
+                  )}{" "}
+                  <span className="font-normal text-muted-foreground">
+                    ·{" "}
+                    {formatCountedHours(
+                      countedHoursFromRange(
+                        new Date(shift.startsAt),
+                        new Date(shift.endsAt),
+                      ),
+                    )}{" "}
+                    h
+                  </span>
                 </p>
                 <p className="mt-0.5 text-xs break-words text-muted-foreground">
                   {shift.glovoAccountLabel}
