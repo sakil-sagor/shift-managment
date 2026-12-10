@@ -241,8 +241,7 @@ export function MemberWeek({ id }: { id: string }) {
           </div>
           <p className="text-xs text-muted-foreground sm:text-sm">
             {week.scheduledShiftCount} scheduled{" "}
-            {week.scheduledShiftCount === 1 ? "shift" : "shifts"} · Times use
-            Europe/Madrid.
+            {week.scheduledShiftCount === 1 ? "shift" : "shifts"}
           </p>
         </div>
       </header>

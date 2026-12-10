@@ -226,7 +226,7 @@ export const StatementTable = () => {
           <DialogHeader>
             <DialogTitle>{selected?.name ?? "Member statement"}</DialogTitle>
             <DialogDescription>
-              Day-by-day accepted work · Europe/Madrid · {from} to {to}
+              Day-by-day accepted work · {from} to {to}
             </DialogDescription>
           </DialogHeader>
           {days.isPending ? <p className="text-sm text-muted-foreground">Loading days…</p> : null}

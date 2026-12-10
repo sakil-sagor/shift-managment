@@ -4,14 +4,15 @@ import { AssignmentStatusBadge } from "@/app/(member)/member/member-ui";
 import { requestJson } from "@/app/dashboard/schedules/schedules-api";
 import { DateRangeFilter, isDashboardRange, rangeForPreset } from "@/components/date-range-filter";
 import { Badge } from "@/components/ui/badge";
+import { formatWeekdayDate } from "@/lib/madrid-time";
+import { formatCountedHours } from "@/lib/work-hours";
 import type { DashboardShiftCard, MemberDashboard } from "@/schema/dashboardSchema";
-import type { WorkReportStatusName } from "@/schema/workReportSchema";
-import type { PerformanceSummary } from "@/schema/workReportSchema";
+import type { PerformanceSummary, WorkReportStatusName } from "@/schema/workReportSchema";
 import { useQuery } from "@tanstack/react-query";
 import Link from "next/link";
 import { useState } from "react";
 
-const initialRange = rangeForPreset("today");
+const initialRange = rangeForPreset("month");
 
 function euros(cents: number): string {
   return `€${(cents / 100).toFixed(2)}`;
@@ -31,10 +32,14 @@ function ReportStatusBadge({ status }: { status: WorkReportStatusName }) {
 
 function Stat({ label, value, hint }: { label: string; value: string; hint?: string }) {
   return (
-    <div className="min-w-0 rounded-lg border bg-card p-3">
-      <p className="text-xs text-muted-foreground">{label}</p>
-      <p className="mt-1 break-words text-lg font-medium">{value}</p>
-      {hint ? <p className="mt-1 text-xs text-muted-foreground">{hint}</p> : null}
+    <div className="min-w-0 rounded-lg border bg-card p-2 sm:p-3">
+      <p className="text-[11px] leading-tight text-muted-foreground sm:text-xs">{label}</p>
+      <p className="mt-0.5 break-words text-base font-medium sm:mt-1 sm:text-lg">{value}</p>
+      {hint ? (
+        <p className="mt-0.5 text-[11px] leading-tight text-muted-foreground sm:mt-1 sm:text-xs">
+          {hint}
+        </p>
+      ) : null}
     </div>
   );
 }
@@ -79,7 +84,7 @@ function ShiftList({
 }
 
 export function MemberDashboard() {
-  const [preset, setPreset] = useState<"today" | "week" | "month" | "custom">("today");
+  const [preset, setPreset] = useState<"today" | "week" | "month" | "custom">("month");
   const [from, setFrom] = useState(initialRange.from);
   const [to, setTo] = useState(initialRange.to);
   const enabled = isDashboardRange(from, to);
@@ -96,9 +101,7 @@ export function MemberDashboard() {
       <header className="space-y-4 border-b pb-5">
         <div className="space-y-1">
           <h1 className="text-2xl font-semibold tracking-tight">Your dashboard</h1>
-          <p className="text-sm text-muted-foreground">
-            Completed shifts, accepted performance, and reports use these dates.
-          </p>
+         
         </div>
         <DateRangeFilter
           preset={preset}
@@ -138,8 +141,8 @@ function MemberSections({ data }: { data: MemberDashboard }) {
   return (
     <>
       <section className="space-y-3">
-        <h2 className="text-lg font-medium">Personal overview</h2>
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+     
+        <div className="grid grid-cols-2 gap-2 sm:gap-3 lg:grid-cols-4">
           <Stat label="Upcoming approved shifts" value={String(overview.upcomingApprovedCount)} />
           <Stat label="Pending requests" value={String(overview.pendingRequestCount)} hint="Current" />
           <Stat
@@ -177,7 +180,6 @@ function MemberSections({ data }: { data: MemberDashboard }) {
             My assignments
           </Link>
         </div>
-        <p className="text-sm text-muted-foreground">Times use Europe/Madrid.</p>
         <ShiftList rows={data.upcomingShifts} empty="No upcoming approved shifts." />
         {data.pendingRequests.length > 0 ? (
           <div className="space-y-2">
@@ -208,15 +210,21 @@ function MemberSections({ data }: { data: MemberDashboard }) {
                 <div className="flex flex-wrap items-start justify-between gap-2">
                   <div className="min-w-0">
                     <p className="font-medium">
-                      {report.date} {report.actualStartTime}–{report.actualEndTime}
+                      {formatWeekdayDate(report.date)}{" "}
+                      <span className="tabular-nums">
+                        {report.actualStartTime}–{report.actualEndTime}
+                      </span>
                     </p>
                     <p className="text-sm text-muted-foreground break-words">{report.glovoAccountLabel}</p>
                   </div>
                   <ReportStatusBadge status={report.status} />
                 </div>
                 <p className="mt-1 text-sm text-muted-foreground">
-                  {report.minutesWorked} min · {report.completedOrders} orders
-                  {report.grossEarningsCents === null ? "" : ` · ${euros(report.grossEarningsCents)}`}
+                  {formatCountedHours(report.minutesWorked / 60)} h ·{" "}
+                  {report.completedOrders} orders
+                  {report.grossEarningsCents === null
+                    ? ""
+                    : ` · ${euros(report.grossEarningsCents)}`}
                 </p>
                 {report.reviewNote ? (
                   <p className="mt-2 text-sm">Review note: {report.reviewNote}</p>
