@@ -49,13 +49,14 @@ export function DateRangeFilter({
 
   return (
     <div className="space-y-3">
-      <div className="flex flex-wrap gap-2">
+      <div className="grid grid-cols-4 gap-1.5 sm:flex sm:flex-wrap sm:gap-2">
         {presets.map((item) => (
           <Button
             key={item.id}
             type="button"
             size="sm"
             variant={preset === item.id ? "default" : "outline"}
+            className="min-w-0 px-1.5 text-[11px] sm:px-3 sm:text-sm"
             onClick={() => {
               if (item.id === "custom") {
                 onPreset("custom", from, to);
@@ -71,19 +72,19 @@ export function DateRangeFilter({
         ))}
       </div>
       {preset === "custom" ? (
-        <div className="grid gap-3 sm:grid-cols-2">
-          <label className="space-y-1 text-sm">
+        <div className="grid grid-cols-2 gap-2 sm:gap-3">
+          <label className="min-w-0 space-y-1 text-sm">
             <span className="text-muted-foreground">From</span>
             <Input type="date" value={from} onChange={(event) => onFrom(event.target.value)} />
           </label>
-          <label className="space-y-1 text-sm">
+          <label className="min-w-0 space-y-1 text-sm">
             <span className="text-muted-foreground">To</span>
             <Input type="date" value={to} onChange={(event) => onTo(event.target.value)} />
           </label>
         </div>
       ) : null}
       <p className="text-sm text-muted-foreground">
-        Europe/Madrid · {from || "…"} to {to || "…"}
+        {from || "…"} to {to || "…"}
       </p>
     </div>
   );

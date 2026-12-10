@@ -164,7 +164,7 @@ export const SchedulesTable = () => {
         <div>
           <h1 className="text-2xl font-medium">Schedules</h1>
           <p className="text-sm text-muted-foreground">
-            Draft, publish, and close weekly shift schedules. Weeks start on Monday, Europe/Madrid.
+            Draft, publish, and close weekly shift schedules. Weeks start on Monday.
           </p>
         </div>
         <Button type="button" onClick={() => setCreateOpen(true)}>

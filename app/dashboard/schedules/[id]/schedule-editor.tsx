@@ -388,9 +388,9 @@ const ScheduleEditor = ({ id }: { id: string }) => {
                   <ScheduleStatusBadge status={schedule.status} />
                 </div>
                 <p className="max-w-2xl text-sm text-muted-foreground">
-                  Europe/Madrid calendar week. Edit shifts while draft or
-                  published. Publish to open staffing, then click a shift to
-                  assign riders. Closed weeks are read-only.
+                  Edit shifts while draft or published. Publish to open
+                  staffing, then click a shift to assign riders. Closed weeks
+                  are read-only.
                 </p>
                 <div className="flex flex-wrap gap-2">
                   <Badge variant="secondary">
@@ -508,9 +508,9 @@ const ScheduleEditor = ({ id }: { id: string }) => {
                 <h2 className="text-lg font-medium">Week board</h2>
                 <p className="text-sm text-muted-foreground">
                   {editable && staffingEnabled
-                    ? "Add and edit shifts per day, or select a shift to open staffing. Times use Europe/Madrid."
+                    ? "Add and edit shifts per day, or select a shift to open staffing."
                     : editable
-                      ? "Add and edit shifts per day. Times use Europe/Madrid."
+                      ? "Add and edit shifts per day."
                       : "Select a shift to review assignment history."}
                 </p>
               </div>
@@ -756,7 +756,7 @@ const ScheduleEditor = ({ id }: { id: string }) => {
                 {shiftDialog?.mode === "edit" ? "Edit shift" : "Add shift"}
               </DrawerTitle>
               <DrawerDescription>
-                Europe/Madrid times. Start and end must fall on the same date.
+                Start and end must fall on the same date.
               </DrawerDescription>
             </div>
             <DrawerClose
